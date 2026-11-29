@@ -18,7 +18,6 @@ import '../../data/datasources/chat_remote_data_source.dart';
 import '../cubits/watch_room_cubit.dart';
 import '../cubits/watch_room_state.dart';
 import '../cubits/chat_cubit.dart';
-import '../cubits/chat_state.dart';
 import '../cubits/call_cubit.dart';
 import '../cubits/call_state.dart';
 import '../widgets/chat_panel.dart';
@@ -26,6 +25,7 @@ import '../widgets/call_controls.dart';
 import '../widgets/disconnect_overlay.dart';
 import '../widgets/web_player.dart';
 import '../sync/sync_player.dart';
+import '../sync/mobile_sync_player.dart';
 import '../sync/playback_sync_engine.dart';
 import '../../domain/entities/watch_room.dart';
 
@@ -47,16 +47,21 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
   // Sync tracking
   SyncPlayer? _webSyncPlayer;
+  SyncPlayer? _mobileSyncPlayer;
   PlaybackSyncEngine? _syncEngine;
   StreamSubscription<WatchRoom>? _reconnectSub;
-  bool _lastKnownIsPlaying = false;
-  String _lastKnownUpdatedBy = '';
+
+  // Pending state to init sync engine once WebView page is loaded on mobile
+  WatchRoomActive? _pendingInitState;
+  String? _pendingInitUrl;
+  BuildContext? _pendingInitCtx;
 
   @override
   void dispose() {
     _reconnectSub?.cancel();
     _syncEngine?.dispose();
     _webSyncPlayer?.dispose();
+    _mobileSyncPlayer?.dispose();
     super.dispose();
   }
 
@@ -108,6 +113,15 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
     _webCtrl.setJavaScriptMode(JavaScriptMode.unrestricted);
     _webCtrl.setBackgroundColor(Colors.black);
+    _webCtrl.addJavaScriptChannel(
+      'WatchySync',
+      onMessageReceived: (msg) {
+        final p = _mobileSyncPlayer;
+        if (p is MobileSyncPlayer) {
+          p.handleJsMessage(msg.message);
+        }
+      },
+    );
     _webCtrl.setNavigationDelegate(NavigationDelegate(
       onNavigationRequest: (req) {
         if (_isAllowedUrl(req.url)) {
@@ -120,7 +134,10 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
       },
       onPageFinished: (_) {
         _webCtrl.runJavaScript(_playerCss);
+        _webCtrl.runJavaScript(_mobileSyncBridgeJs);
         if (_isLoading && mounted) setState(() => _isLoading = false);
+        // Now that the WebView has a page loaded, init the sync engine
+        _initMobileSyncIfPending();
       },
     ));
     _webCtrl.loadRequest(Uri.parse(videoUrl));
@@ -145,6 +162,17 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
       // Fallback if WebView2 is missing
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  /// Called once the mobile WebView finishes loading – we can now safely inject
+  /// JS to poll and control the `<video>` element.
+  void _initMobileSyncIfPending() {
+    if (_pendingInitCtx == null || _pendingInitState == null || _pendingInitUrl == null) return;
+    if (_syncEngine != null) return; // already created
+    _ensureSyncInitialized(_pendingInitCtx!, _pendingInitState!, _pendingInitUrl!);
+    _pendingInitCtx = null;
+    _pendingInitState = null;
+    _pendingInitUrl = null;
   }
 
   static const _playerCss = '''
@@ -174,6 +202,24 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     })();
   ''';
 
+  static const _mobileSyncBridgeJs = '''
+    (function() {
+      if (window.__watchySyncInstalled) return;
+      window.__watchySyncInstalled = true;
+      window.addEventListener('message', function(e) {
+        try {
+          var data = e.data;
+          if (typeof data === 'string') {
+            data = JSON.parse(data);
+          }
+          if (data && data.type === 'PLAYER_EVENT' && data.data && window.WatchySync) {
+            window.WatchySync.postMessage(JSON.stringify(data));
+          }
+        } catch(err) {}
+      });
+    })();
+  ''';
+
   String _buildVideoUrl(WatchRoomActive state) {
     final room = state.room;
     if (kIsWeb) {
@@ -195,11 +241,33 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     }
   }
 
-  void _ensureWebSyncInitialized(BuildContext ctx, WatchRoomActive state, String baseUrl) {
-    if (!kIsWeb || _syncEngine != null) return;
+  void _ensureSyncInitialized(BuildContext ctx, WatchRoomActive state, String baseUrl) {
+    if (_syncEngine != null) return;
     final roomCubit = ctx.read<WatchRoomCubit>();
-    final player = createWebSyncPlayer(baseUrl, roomKey: widget.roomId);
-    _webSyncPlayer = player;
+
+    SyncPlayer player;
+    if (kIsWeb) {
+      player = createWebSyncPlayer(baseUrl, roomKey: widget.roomId);
+      _webSyncPlayer = player;
+    } else {
+      player = MobileSyncPlayer(
+        controller: _webCtrl,
+        buildUrl: ({required int startAtMs, required bool autoplay}) {
+          final uri = Uri.parse(baseUrl);
+          final params = Map<String, String>.from(uri.queryParameters);
+          params['autoplay'] = autoplay ? 'true' : 'false';
+          final sec = (startAtMs / 1000).round();
+          if (sec > 0) {
+            params['startAt'] = sec.toString();
+          } else {
+            params.remove('startAt');
+          }
+          return uri.replace(queryParameters: params).toString();
+        },
+      );
+      _mobileSyncPlayer = player;
+    }
+
     _syncEngine = PlaybackSyncEngine(
       player: player,
       localClientId: roomCubit.clientId,
@@ -241,7 +309,7 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
       _syncEngine?.onRoomState(room.playbackState, forceResync: true);
     });
 
-    // Apply the initial fetched room state before the iframe starts playing.
+    // Apply the initial fetched room state before the player starts.
     _syncEngine!.onRoomState(state.room.playbackState);
   }
 
@@ -282,37 +350,16 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
   /// Called when the sync state changes from Firebase (another user triggered it).
   void _onSyncStateChanged(WatchRoomActive state) {
-    if (kIsWeb) {
-      _syncEngine?.onRoomState(state.room.playbackState);
-      return;
-    }
-
-    final ps = state.room.playbackState;
-    final myUid = AuthService.currentUid;
-
-    // Only react if someone else changed the state
-    if (ps.updatedBy != myUid &&
-        (ps.isPlaying != _lastKnownIsPlaying || ps.updatedBy != _lastKnownUpdatedBy)) {
-      final member = state.room.members[ps.updatedBy];
-      final triggerName = member?.displayName ?? 'Someone';
-      _executePlayPause(ps.isPlaying);
-
-      if (mounted) {
-        final action = ps.isPlaying ? '▶ Play' : '⏸ Pause';
-        _showSyncToast(triggerName, action, ps.isPlaying);
-      }
-    }
-
-    _lastKnownIsPlaying = ps.isPlaying;
-    _lastKnownUpdatedBy = ps.updatedBy;
+    _syncEngine?.onRoomState(state.room.playbackState);
   }
 
   /// Called when the local user taps Play/Pause sync.
   void _onLocalSyncTap(BuildContext ctx, WatchRoomActive state) {
-    if (kIsWeb && _syncEngine != null) {
+    if (_syncEngine != null) {
       _syncEngine!.localTogglePlayPause();
       return;
     }
+    // Fallback if engine isn't ready yet (shouldn't normally happen)
     final newIsPlaying = !state.room.playbackState.isPlaying;
     ctx.read<WatchRoomCubit>().updatePlayback(
           isPlaying: newIsPlaying,
@@ -424,7 +471,13 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
           if (state is WatchRoomActive) {
             final url = _buildVideoUrl(state);
             if (kIsWeb) {
-              _ensureWebSyncInitialized(ctx, state, url);
+              _ensureSyncInitialized(ctx, state, url);
+            } else {
+              // On mobile, store the pending state so the sync engine is
+              // initialised once the WebView has loaded the page (onPageFinished).
+              _pendingInitState = state;
+              _pendingInitUrl = url;
+              _pendingInitCtx = ctx;
             }
             // Init WebView once we have room data
             if (_isLoading) {

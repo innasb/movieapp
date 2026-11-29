@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-enum CallStatus { idle, calling, ringing, connected, ended }
+enum CallStatus { idle, calling, ringing, connecting, connected, ended }
 enum CallType { voice, video }
 
 class CallState extends Equatable {
@@ -11,6 +11,7 @@ class CallState extends Equatable {
   final String? callerName;
   final bool isMuted;
   final bool isCameraOn;
+  final bool isSpeakerOn;
   final Duration callDuration;
   final String? error;
 
@@ -22,6 +23,7 @@ class CallState extends Equatable {
     this.callerName,
     this.isMuted = false,
     this.isCameraOn = false,
+    this.isSpeakerOn = true,
     this.callDuration = Duration.zero,
     this.error,
   });
@@ -34,6 +36,7 @@ class CallState extends Equatable {
     String? callerName,
     bool? isMuted,
     bool? isCameraOn,
+    bool? isSpeakerOn,
     Duration? callDuration,
     String? error,
   }) {
@@ -45,6 +48,7 @@ class CallState extends Equatable {
       callerName: callerName ?? this.callerName,
       isMuted: isMuted ?? this.isMuted,
       isCameraOn: isCameraOn ?? this.isCameraOn,
+      isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
       callDuration: callDuration ?? this.callDuration,
       error: error,
     );
@@ -52,6 +56,7 @@ class CallState extends Equatable {
 
   bool get isActive =>
       status == CallStatus.connected ||
+      status == CallStatus.connecting ||
       status == CallStatus.calling ||
       status == CallStatus.ringing;
 
@@ -64,6 +69,7 @@ class CallState extends Equatable {
         callerName,
         isMuted,
         isCameraOn,
+        isSpeakerOn,
         callDuration,
         error,
       ];

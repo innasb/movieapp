@@ -17,22 +17,27 @@ import 'call_state.dart';
 ///   idle -> ringing -> connected -> ended -> idle   (callee)
 class CallCubit extends Cubit<CallState> {
   static const Duration noAnswerTimeout = Duration(seconds: 30);
+  static const Duration iceConnectTimeout = Duration(seconds: 15);
 
   WebRTCSignaling? _signaling;
   StreamSubscription<CallInvite?>? _inviteSub;
   StreamSubscription<MediaStream>? _remoteStreamSub;
   StreamSubscription<RTCPeerConnectionState>? _connStateSub;
+  StreamSubscription<RTCIceConnectionState>? _iceStateSub;
   Timer? _durationTimer;
   Timer? _noAnswerTimer;
+  Timer? _connectingTimer;
 
   String? _roomId;
   bool _isCaller = false;
+  bool _isCleaningUp = false;
 
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
   final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
+  late final Future<void> _renderersReady;
 
   CallCubit() : super(const CallState()) {
-    initRenderers();
+    _renderersReady = initRenderers();
   }
 
   /// Initialize video renderers.
@@ -65,35 +70,58 @@ class CallCubit extends Cubit<CallState> {
 
   void _attachPeerListeners(WebRTCSignaling sig) {
     _remoteStreamSub?.cancel();
-    _remoteStreamSub = sig.onRemoteStream.listen((stream) {
-      debugPrint('[CALL] remote stream attached');
+    _remoteStreamSub = sig.onRemoteStream.listen((stream) async {
+      debugPrint('[CALL] remote stream attached '
+          '(audioTracks=${stream.getAudioTracks().length}, '
+          'videoTracks=${stream.getVideoTracks().length})');
+      await _renderersReady;
       remoteRenderer.srcObject = stream;
-      if (state.status != CallStatus.connected) {
-        _noAnswerTimer?.cancel();
-        stopRingtone();
-        clearIncomingCallWebNotification();
-        emit(state.copyWith(status: CallStatus.connected));
-        _startDurationTimer();
-      }
     });
 
     _connStateSub?.cancel();
     _connStateSub = sig.onConnectionState.listen((rtcState) {
       if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
-        _noAnswerTimer?.cancel();
-        stopRingtone();
-        clearIncomingCallWebNotification();
-        if (state.status != CallStatus.connected) {
-          emit(state.copyWith(status: CallStatus.connected));
-          _startDurationTimer();
-        }
-      } else if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
-          rtcState == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+        _onPeerConnected();
+      } else if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+        _onPeerFailed();
+      } else if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
         if (state.isActive) {
           endCall();
         }
       }
     });
+
+    _iceStateSub?.cancel();
+    _iceStateSub = sig.onIceConnectionState.listen((iceState) {
+      if (iceState == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+          iceState == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
+        _onPeerConnected();
+      } else if (iceState == RTCIceConnectionState.RTCIceConnectionStateFailed) {
+        _onPeerFailed();
+      }
+    });
+  }
+
+  void _onPeerConnected() {
+    if (isClosed) return;
+    _noAnswerTimer?.cancel();
+    _connectingTimer?.cancel();
+    stopRingtone();
+    clearIncomingCallWebNotification();
+    if (state.status != CallStatus.connected) {
+      debugPrint('[CALL] WebRTC peer connected!');
+      emit(state.copyWith(status: CallStatus.connected));
+      _startDurationTimer();
+    }
+  }
+
+  Future<void> _onPeerFailed() async {
+    if (isClosed || !state.isActive) return;
+    debugPrint('[CALL] WebRTC peer connection failed');
+    await _endCallWithError(
+      'Could not connect audio/video (NAT/firewall). '
+      'If on different networks, configure a TURN server in .env.',
+    );
   }
 
   void _onInviteChanged(CallInvite? invite) {
@@ -146,6 +174,8 @@ class CallCubit extends Cubit<CallState> {
     if (invite.status == 'accepted' && _isCaller && state.status == CallStatus.calling) {
       debugPrint('[CALL] <- call-accept received');
       _noAnswerTimer?.cancel();
+      emit(state.copyWith(status: CallStatus.connecting));
+      _startConnectingTimeout(invite.callId);
       return;
     }
 
@@ -197,13 +227,17 @@ class CallCubit extends Cubit<CallState> {
         return;
       }
 
+      await _renderersReady;
       final localStream = await _signaling!.initLocalStream(
         audio: true,
         video: type == CallType.video,
       );
       localRenderer.srcObject = localStream;
 
-      // Send call-invite + create offer
+      // Create offer first (clears stale signaling and writes offer) before
+      // ringing the callee, so the offer is ready immediately on accept.
+      await _signaling!.createOffer(callId);
+
       await _signaling!.sendCallEvent(
         eventType: 'call-invite',
         callId: callId,
@@ -211,8 +245,6 @@ class CallCubit extends Cubit<CallState> {
         callType: type.name,
         fromName: AuthService.displayName,
       );
-
-      await _signaling!.createOffer(callId);
       _startNoAnswerTimeout(callId, isCaller: true);
     } catch (e, stack) {
       debugPrint('[CALL] startCall error: $e\n$stack');
@@ -239,6 +271,8 @@ class CallCubit extends Cubit<CallState> {
         return;
       }
 
+      await _renderersReady;
+      await _renderersReady;
       final localStream = await _signaling!.initLocalStream(
         audio: true,
         video: type == CallType.video,
@@ -251,9 +285,11 @@ class CallCubit extends Cubit<CallState> {
         status: 'accepted',
       );
 
+      if (state.status != CallStatus.connected) {
+        emit(state.copyWith(status: CallStatus.connecting));
+        _startConnectingTimeout(callId);
+      }
       await _signaling!.createAnswer(callId);
-      emit(state.copyWith(status: CallStatus.connected));
-      _startDurationTimer();
     } catch (e, stack) {
       debugPrint('[CALL] acceptCall error: $e\n$stack');
       await _cleanupToEnded(error: e.toString());
@@ -281,12 +317,18 @@ class CallCubit extends Cubit<CallState> {
   }
 
   /// Caller cancels or either party ends an active call.
-  Future<void> endCall() async {
+  Future<void> endCall() => _endCallWithError(null);
+
+  Future<void> _endCallWithError(String? error) async {
+    if (_isCleaningUp || !state.isActive) return;
+    _isCleaningUp = true;
+
     final callId = state.callId;
     final wasCalling = state.status == CallStatus.calling;
-    debugPrint('[CALL] endCall callId=$callId wasCalling=$wasCalling');
+    debugPrint('[CALL] endCall callId=$callId wasCalling=$wasCalling error=$error');
 
     _noAnswerTimer?.cancel();
+    _connectingTimer?.cancel();
     stopRingtone();
     clearIncomingCallWebNotification();
 
@@ -300,7 +342,19 @@ class CallCubit extends Cubit<CallState> {
       } catch (_) {}
     }
 
-    await _cleanupToEnded();
+    await _cleanupToEnded(error: error, force: true);
+  }
+
+  void _startConnectingTimeout(String callId) {
+    _connectingTimer?.cancel();
+    _connectingTimer = Timer(iceConnectTimeout, () async {
+      if (isClosed) return;
+      if (state.callId != callId || state.status != CallStatus.connecting) {
+        return;
+      }
+      debugPrint('[CALL] ICE connect timeout (15s) for callId=$callId');
+      await _onPeerFailed();
+    });
   }
 
   Future<bool> _ensurePermissions(CallType type) async {
@@ -331,20 +385,25 @@ class CallCubit extends Cubit<CallState> {
     });
   }
 
-  Future<void> _cleanupToEnded({String? error}) async {
+  Future<void> _cleanupToEnded({String? error, bool force = false}) async {
+    if (_isCleaningUp && !force) return;
+    _isCleaningUp = true;
+
     _durationTimer?.cancel();
     _noAnswerTimer?.cancel();
+    _connectingTimer?.cancel();
     stopRingtone();
     clearIncomingCallWebNotification();
-
-    await _signaling?.closePeer(clearSignaling: true);
-    localRenderer.srcObject = null;
-    remoteRenderer.srcObject = null;
 
     if (!isClosed) {
       emit(CallState(status: CallStatus.ended, error: error));
       _resetToIdleSoon();
     }
+
+    await _signaling?.closePeer(clearSignaling: true);
+    localRenderer.srcObject = null;
+    remoteRenderer.srcObject = null;
+    _isCleaningUp = false;
   }
 
   void _resetToIdleSoon() {
@@ -369,6 +428,15 @@ class CallCubit extends Cubit<CallState> {
     emit(state.copyWith(isCameraOn: newCameraState));
   }
 
+  /// Toggle speakerphone on mobile platforms.
+  Future<void> toggleSpeaker() async {
+    final newSpeakerState = !state.isSpeakerOn;
+    await _signaling?.setSpeakerphone(newSpeakerState);
+    if (!isClosed) {
+      emit(state.copyWith(isSpeakerOn: newSpeakerState));
+    }
+  }
+
   void _startDurationTimer() {
     _durationTimer?.cancel();
     var seconds = 0;
@@ -384,11 +452,13 @@ class CallCubit extends Cubit<CallState> {
   Future<void> close() async {
     _durationTimer?.cancel();
     _noAnswerTimer?.cancel();
+    _connectingTimer?.cancel();
     stopRingtone();
     clearIncomingCallWebNotification();
     await _inviteSub?.cancel();
     await _remoteStreamSub?.cancel();
     await _connStateSub?.cancel();
+    await _iceStateSub?.cancel();
     await _signaling?.dispose();
     await localRenderer.dispose();
     await remoteRenderer.dispose();

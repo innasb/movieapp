@@ -94,6 +94,12 @@ class RoomRemoteDataSource {
     return roomData;
   }
 
+  /// Read a snapshot reliably on both Web and Mobile without hanging on `.get()`.
+  Future<DataSnapshot> _readSnapshot(DatabaseReference ref) async {
+    final event = await ref.once().timeout(const Duration(seconds: 10));
+    return event.snapshot;
+  }
+
   /// Join a room by its 6-character code.
   Future<WatchRoom> joinRoom(String roomCode) async {
     final user = await AuthService.ensureAuthenticated();
@@ -101,40 +107,46 @@ class RoomRemoteDataSource {
     final displayName = AuthService.displayName;
 
     // Look up room ID from code
-    final codeSnapshot = await _codesRef.child(roomCode.toUpperCase()).get();
-    if (!codeSnapshot.exists) {
+    final codeSnapshot =
+        await _readSnapshot(_codesRef.child(roomCode.toUpperCase()));
+    if (!codeSnapshot.exists || codeSnapshot.value == null) {
       throw Exception('Room not found. Check the code and try again.');
     }
 
-    final roomId = codeSnapshot.value as String;
+    final roomId = codeSnapshot.value.toString();
 
     // Check if room exists
-    final roomSnapshot = await _roomsRef.child(roomId).get();
-    if (!roomSnapshot.exists) {
+    final roomSnapshot = await _readSnapshot(_roomsRef.child(roomId));
+    if (!roomSnapshot.exists || roomSnapshot.value == null) {
       // Clean up stale code
       await _codesRef.child(roomCode.toUpperCase()).remove();
       throw Exception('This room no longer exists.');
     }
 
     final now = DateTime.now();
-
-    // Add member to room
-    await _roomsRef.child('$roomId/members/$uid').set({
+    final memberMap = {
       'displayName': displayName,
       'isOnline': true,
       'joinedAt': now.millisecondsSinceEpoch,
       'lastSeen': now.millisecondsSinceEpoch,
-    });
+    };
 
-    // Set up disconnect hooks
-    await _setupDisconnectHooks(roomId, uid);
+    // Add member to room
+    await _roomsRef.child('$roomId/members/$uid').set(memberMap);
 
-    // Fetch and return updated room
-    final updatedSnapshot = await _roomsRef.child(roomId).get();
-    return WatchRoomModel.fromMap(
-      roomId,
-      Map<dynamic, dynamic>.from(updatedSnapshot.value as Map),
-    );
+    // Set up disconnect hooks (non-blocking timeout so Web never stalls)
+    try {
+      await _setupDisconnectHooks(roomId, uid)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {}
+
+    final roomData = Map<dynamic, dynamic>.from(roomSnapshot.value as Map);
+    final members = Map<dynamic, dynamic>.from(
+        (roomData['members'] as Map?) ?? <dynamic, dynamic>{});
+    members[uid] = memberMap;
+    roomData['members'] = members;
+
+    return WatchRoomModel.fromMap(roomId, roomData);
   }
 
   /// Leave a room. Cleans up if last member.
@@ -183,7 +195,7 @@ class RoomRemoteDataSource {
   /// Fetch the latest room snapshot once (used by late joiners / reconnects
   /// so they can apply the current state BEFORE starting playback).
   Future<WatchRoom> fetchRoom(String roomId) async {
-    final snap = await _roomsRef.child(roomId).get();
+    final snap = await _readSnapshot(_roomsRef.child(roomId));
     if (!snap.exists || snap.value == null) {
       throw Exception('Room has been deleted.');
     }

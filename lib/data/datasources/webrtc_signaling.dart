@@ -49,6 +49,7 @@ class WebRTCSignaling {
 
   bool _remoteDescriptionSet = false;
   bool _answerApplied = false;
+  String? _activeCallId;
   final List<RTCIceCandidate> _pendingRemoteCandidates = [];
 
   final _remoteStreamController = StreamController<MediaStream>.broadcast();
@@ -58,6 +59,11 @@ class WebRTCSignaling {
       StreamController<RTCPeerConnectionState>.broadcast();
   Stream<RTCPeerConnectionState> get onConnectionState =>
       _connectionStateController.stream;
+
+  final _iceConnectionStateController =
+      StreamController<RTCIceConnectionState>.broadcast();
+  Stream<RTCIceConnectionState> get onIceConnectionState =>
+      _iceConnectionStateController.stream;
 
   final List<StreamSubscription> _callSubscriptions = [];
 
@@ -85,8 +91,13 @@ class WebRTCSignaling {
     final turnPass = dotenv.env['TURN_CREDENTIAL']?.trim() ?? '';
 
     if (turnUrl.isNotEmpty) {
+      final urls = turnUrl
+          .split(',')
+          .map((u) => u.trim())
+          .where((u) => u.isNotEmpty)
+          .toList();
       servers.add({
-        'urls': turnUrl,
+        'urls': urls.length == 1 ? urls.first : urls,
         if (turnUser.isNotEmpty) 'username': turnUser,
         if (turnPass.isNotEmpty) 'credential': turnPass,
       });
@@ -161,12 +172,18 @@ class WebRTCSignaling {
     };
 
     _localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
-    debugPrint('[CALL] local stream acquired (audio=$audio, video=$video)');
+    for (final track in _localStream!.getAudioTracks()) {
+      track.enabled = audio;
+    }
+    await setSpeakerphone(true);
+    debugPrint('[CALL] local stream acquired (audio=$audio, video=$video, '
+        'audioTracks=${_localStream!.getAudioTracks().length})');
     return _localStream!;
   }
 
   /// Create peer connection and set up event handlers.
   Future<void> _createPeerConnection(String callId) async {
+    _activeCallId = callId;
     _remoteDescriptionSet = false;
     _answerApplied = false;
     _pendingRemoteCandidates.clear();
@@ -180,13 +197,21 @@ class WebRTCSignaling {
       }
     }
 
-    _peerConnection!.onTrack = (RTCTrackEvent event) {
-      debugPrint('[CALL] onTrack fired (streams=${event.streams.length})');
+    _peerConnection!.onTrack = (RTCTrackEvent event) async {
+      debugPrint('[CALL] onTrack fired (kind=${event.track.kind}, '
+          'streams=${event.streams.length})');
+      event.track.enabled = true;
       if (event.streams.isNotEmpty) {
         _remoteStream = event.streams[0];
-        if (!_remoteStreamController.isClosed) {
-          _remoteStreamController.add(_remoteStream!);
-        }
+      } else {
+        _remoteStream ??= await createLocalMediaStream('remote-$callId');
+        await _remoteStream!.addTrack(event.track);
+      }
+      for (final track in _remoteStream!.getAudioTracks()) {
+        track.enabled = true;
+      }
+      if (!_remoteStreamController.isClosed) {
+        _remoteStreamController.add(_remoteStream!);
       }
     };
 
@@ -218,6 +243,9 @@ class WebRTCSignaling {
 
     _peerConnection!.onIceConnectionState = (RTCIceConnectionState state) {
       debugPrint('[CALL] RTCIceConnectionState = $state');
+      if (!_iceConnectionStateController.isClosed) {
+        _iceConnectionStateController.add(state);
+      }
     };
   }
 
@@ -246,6 +274,7 @@ class WebRTCSignaling {
     await _callRef.child('candidates').remove();
 
     await _createPeerConnection(callId);
+    if (_peerConnection == null || _activeCallId != callId) return;
 
     final offer = await _peerConnection!.createOffer(<String, dynamic>{
       'mandatory': {
@@ -253,7 +282,9 @@ class WebRTCSignaling {
         'OfferToReceiveVideo': true,
       },
     });
+    if (_peerConnection == null || _activeCallId != callId) return;
     await _peerConnection!.setLocalDescription(offer);
+    if (_peerConnection == null || _activeCallId != callId) return;
 
     await _callRef.child('offer').set({
       'callId': callId,
@@ -261,6 +292,7 @@ class WebRTCSignaling {
       'type': offer.type,
       'from': localUid,
     });
+    if (_peerConnection == null || _activeCallId != callId) return;
     debugPrint('[CALL] -> offer written to RTDB');
 
     // Listen for remote answer matching this callId
@@ -290,19 +322,25 @@ class WebRTCSignaling {
   Future<void> createAnswer(String callId) async {
     debugPrint('[CALL] creating answer for callId=$callId...');
     await _createPeerConnection(callId);
+    if (_peerConnection == null || _activeCallId != callId) return;
 
     final offerData = await _waitForOffer(callId);
+    if (_peerConnection == null || _activeCallId != callId) return;
+
     final offer = RTCSessionDescription(
       offerData['sdp'] as String,
       offerData['type'] as String,
     );
 
     await _peerConnection!.setRemoteDescription(offer);
+    if (_peerConnection == null || _activeCallId != callId) return;
     _remoteDescriptionSet = true;
     await _flushQueuedCandidates();
 
     final answer = await _peerConnection!.createAnswer();
+    if (_peerConnection == null || _activeCallId != callId) return;
     await _peerConnection!.setLocalDescription(answer);
+    if (_peerConnection == null || _activeCallId != callId) return;
 
     await _callRef.child('answer').set({
       'callId': callId,
@@ -310,6 +348,7 @@ class WebRTCSignaling {
       'type': answer.type,
       'from': localUid,
     });
+    if (_peerConnection == null || _activeCallId != callId) return;
     debugPrint('[CALL] -> answer written to RTDB');
 
     _listenForRemoteCandidates(callId);
@@ -385,9 +424,21 @@ class WebRTCSignaling {
     }
   }
 
+  /// Route audio to speakerphone or earpiece on mobile platforms.
+  Future<void> setSpeakerphone(bool enabled) async {
+    if (kIsWeb) return;
+    try {
+      await Helper.setSpeakerphoneOn(enabled);
+      debugPrint('[CALL] speakerphone=$enabled');
+    } catch (e) {
+      debugPrint('[CALL] setSpeakerphoneOn error: $e');
+    }
+  }
+
   /// Close peer connection, stop all tracks, and cancel active call listeners.
   Future<void> closePeer({bool clearSignaling = false}) async {
     debugPrint('[CALL] cleaning up peer connection & tracks (clear=$clearSignaling)');
+    _activeCallId = null;
     for (final sub in _callSubscriptions) {
       await sub.cancel();
     }
@@ -440,6 +491,7 @@ class WebRTCSignaling {
     await closePeer(clearSignaling: false);
     await _remoteStreamController.close();
     await _connectionStateController.close();
+    await _iceConnectionStateController.close();
   }
 
   MediaStream? get localStream => _localStream;

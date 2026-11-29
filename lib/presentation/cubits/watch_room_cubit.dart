@@ -79,16 +79,20 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
       final room = await _roomDataSource.joinRoom(roomCode);
       _currentRoomId = room.roomId;
 
-      // Send system message
-      await _chatDataSource.sendSystemMessage(
+      // Send system message without blocking room navigation if slow
+      unawaited(_chatDataSource.sendSystemMessage(
         roomId: room.roomId,
         text: '${AuthService.displayName} joined the room',
-      );
+      ).catchError((_) {}));
 
-      // Start listening
-      _listenToRoom(room.roomId);
+      // Emit active immediately so WatchTogetherPage navigates to /room/:id
+      if (!isClosed) {
+        emit(WatchRoomActive(room: room));
+      }
     } catch (e) {
-      emit(WatchRoomError(e.toString()));
+      if (!isClosed) {
+        emit(WatchRoomError(e.toString()));
+      }
     }
   }
 

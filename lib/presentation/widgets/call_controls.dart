@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -35,7 +36,9 @@ class CallControls extends StatelessWidget {
               children: [
                 // Keep a 1x1 RTCVideoView mounted for voice-only calls on Web so
                 // the browser plays the remote audio track.
-                if (state.status == CallStatus.connected && !showVideoPreview)
+                if ((state.status == CallStatus.connecting ||
+                        state.status == CallStatus.connected) &&
+                    !showVideoPreview)
                   SizedBox(
                     width: 1,
                     height: 1,
@@ -223,6 +226,18 @@ class CallControls extends StatelessWidget {
                 ),
               ),
             )
+          else if (state.status == CallStatus.connecting)
+            const Padding(
+              padding: EdgeInsets.only(right: 10),
+              child: Text(
+                'Connecting...',
+                style: TextStyle(
+                  color: Colors.amberAccent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
           else if (state.status == CallStatus.connected)
             Padding(
               padding: const EdgeInsets.only(right: 10),
@@ -241,6 +256,14 @@ class CallControls extends StatelessWidget {
             onTap: cubit.toggleMute,
           ),
           const SizedBox(width: 8),
+          if (!kIsWeb) ...[
+            _ctrlBtn(
+              icon: state.isSpeakerOn ? Icons.volume_up : Icons.hearing,
+              color: state.isSpeakerOn ? Colors.white70 : Colors.amberAccent,
+              onTap: cubit.toggleSpeaker,
+            ),
+            const SizedBox(width: 8),
+          ],
           if (state.callType == CallType.video) ...[
             _ctrlBtn(
               icon: state.isCameraOn ? Icons.videocam : Icons.videocam_off,
