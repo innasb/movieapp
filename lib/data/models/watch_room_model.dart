@@ -74,6 +74,7 @@ class RoomMemberModel extends RoomMember {
     required super.isOnline,
     required super.joinedAt,
     required super.lastSeen,
+    super.buffering,
   });
 
   factory RoomMemberModel.fromMap(String uid, Map<dynamic, dynamic> map) {
@@ -87,6 +88,7 @@ class RoomMemberModel extends RoomMember {
       lastSeen: DateTime.fromMillisecondsSinceEpoch(
         (map['lastSeen'] as num?)?.toInt() ?? 0,
       ),
+      buffering: map['buffering'] as bool? ?? false,
     );
   }
 
@@ -96,38 +98,56 @@ class RoomMemberModel extends RoomMember {
       'isOnline': member.isOnline,
       'joinedAt': member.joinedAt.millisecondsSinceEpoch,
       'lastSeen': member.lastSeen.millisecondsSinceEpoch,
+      'buffering': member.buffering,
     };
   }
 }
 
 /// Firebase serialization for PlaybackState.
+///
+/// Schema: rooms/{roomId}/playbackState = {
+///   isPlaying: bool,
+///   positionMs: int,          // position at updatedAt
+///   updatedAt: int,           // SERVER timestamp (ServerValue.timestamp)
+///   updatedBy: uid,
+///   originId: clientSessionId,
+///   seq: int,                 // ServerValue.increment(1)
+///   reason: string
+/// }
 class PlaybackStateModel extends PlaybackState {
   const PlaybackStateModel({
     required super.isPlaying,
-    required super.currentTime,
-    required super.updatedAt,
+    required super.positionMs,
+    required super.updatedAtMs,
     required super.updatedBy,
+    super.originId,
+    super.seq,
     super.reason,
   });
 
   factory PlaybackStateModel.fromMap(Map<dynamic, dynamic> map) {
+    // Legacy rooms stored `currentTime` in seconds.
+    final positionMs = (map['positionMs'] as num?)?.toInt() ??
+        (((map['currentTime'] as num?)?.toDouble() ?? 0) * 1000).round();
     return PlaybackStateModel(
       isPlaying: map['isPlaying'] as bool? ?? false,
-      currentTime: (map['currentTime'] as num?)?.toDouble() ?? 0,
-      updatedAt: DateTime.fromMillisecondsSinceEpoch(
-        (map['updatedAt'] as num?)?.toInt() ?? 0,
-      ),
+      positionMs: positionMs,
+      updatedAtMs: (map['updatedAt'] as num?)?.toInt() ?? 0,
       updatedBy: map['updatedBy']?.toString() ?? '',
-      reason: map['reason']?.toString() ?? 'user',
+      originId: map['originId']?.toString() ?? '',
+      seq: (map['seq'] as num?)?.toInt() ?? 0,
+      reason: map['reason']?.toString() ?? 'initial',
     );
   }
 
   static Map<String, dynamic> toMapStatic(PlaybackState state) {
     return {
       'isPlaying': state.isPlaying,
-      'currentTime': state.currentTime,
-      'updatedAt': state.updatedAt.millisecondsSinceEpoch,
+      'positionMs': state.positionMs,
+      'updatedAt': state.updatedAtMs,
       'updatedBy': state.updatedBy,
+      'originId': state.originId,
+      'seq': state.seq,
       'reason': state.reason,
     };
   }

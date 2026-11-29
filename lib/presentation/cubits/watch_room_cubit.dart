@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:uuid/uuid.dart';
 import '../../data/datasources/room_remote_data_source.dart';
 import '../../data/datasources/chat_remote_data_source.dart';
 import '../../core/utils/auth_service.dart';
+import '../../core/utils/server_clock.dart';
+import '../../domain/entities/watch_room.dart';
 import 'watch_room_state.dart';
 
 /// Cubit managing Watch Together room state.
@@ -11,7 +15,17 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
   final ChatRemoteDataSource _chatDataSource;
 
   StreamSubscription? _roomSubscription;
+  StreamSubscription? _connectionSubscription;
   String? _currentRoomId;
+
+  /// Unique id of THIS client session (tab). Written as `originId` with every
+  /// playback update so we can recognise and ignore our own echoes.
+  final String clientId = const Uuid().v4();
+
+  final _reconnectController = StreamController<WatchRoom>.broadcast();
+
+  /// Emits the freshly fetched room after a network reconnect.
+  Stream<WatchRoom> get onReconnected => _reconnectController.stream;
 
   WatchRoomCubit({
     required RoomRemoteDataSource roomDataSource,
@@ -115,31 +129,91 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
     );
   }
 
-  /// Update playback state (play/pause/seek).
+  /// Write the authoritative playback state (play/pause/seek).
   Future<void> updatePlayback({
     required bool isPlaying,
-    double? currentTime,
+    int? positionMs,
+    String reason = 'user',
   }) async {
     if (_currentRoomId == null) return;
 
+    debugPrint('[SYNC] -> broadcast $reason playing=$isPlaying '
+        'pos=${positionMs}ms origin=$clientId');
     try {
       await _roomDataSource.updatePlaybackState(
         roomId: _currentRoomId!,
         isPlaying: isPlaying,
-        currentTime: currentTime,
-        reason: 'user',
+        positionMs: positionMs,
+        originId: clientId,
+        reason: reason,
       );
     } catch (e) {
-      // Silently handle - the room state will update via stream
+      debugPrint('[SYNC] broadcast failed: $e');
     }
   }
 
+  /// Publish our buffering flag so others can show "Waiting for X...".
+  Future<void> setBuffering(bool buffering) async {
+    if (_currentRoomId == null) return;
+    debugPrint('[SYNC] -> buffering=$buffering');
+    try {
+      await _roomDataSource.setBuffering(_currentRoomId!, buffering);
+    } catch (_) {}
+  }
+
   /// Listen to an existing room by its room ID (used when navigating to /room/:id).
-  void listenToExistingRoom(String roomId) {
+  ///
+  /// Late joiners / page reloads: we wait for the server clock offset and
+  /// FETCH the latest room state first, so the page can open the player at
+  /// the correct position (startAt) and play/pause state before anything
+  /// starts playing.
+  Future<void> listenToExistingRoom(String roomId) async {
     _currentRoomId = roomId;
     emit(const WatchRoomLoading(message: 'Connecting to room...'));
-    _roomDataSource.setMemberOnline(roomId);
+    try {
+      await AuthService.ensureAuthenticated();
+      await ServerClock.instance.ensureStarted();
+      await _roomDataSource.setMemberOnline(roomId);
+      await _roomDataSource.setBuffering(roomId, false);
+      final room = await _roomDataSource.fetchRoom(roomId);
+      final ps = room.playbackState;
+      debugPrint('[SYNC] join: fetched latest state playing=${ps.isPlaying} '
+          'pos=${ps.positionMs}ms updatedAt=${ps.updatedAtMs} '
+          'expectedNow=${ps.expectedPositionMs(ServerClock.instance.nowMs())}ms');
+      if (isClosed) return;
+      emit(WatchRoomActive(room: room));
+    } catch (e) {
+      if (isClosed) return;
+      if (e.toString().contains('deleted')) {
+        emit(const WatchRoomClosed(reason: 'Room has been closed.'));
+        return;
+      }
+      debugPrint('[SYNC] join fetch failed: $e');
+    }
     _listenToRoom(roomId);
+    _watchConnection(roomId);
+  }
+
+  /// Re-mark ourselves online after a network drop, and notify listeners so
+  /// the sync engine re-applies the latest room state.
+  void _watchConnection(String roomId) {
+    _connectionSubscription?.cancel();
+    bool wasConnected = true;
+    _connectionSubscription =
+        _roomDataSource.connectionChanges().listen((connected) async {
+      debugPrint('[SYNC] RTDB connected=$connected');
+      if (connected && !wasConnected) {
+        debugPrint('[SYNC] reconnected -> re-registering presence & resyncing');
+        try {
+          await _roomDataSource.setMemberOnline(roomId);
+          final room = await _roomDataSource.fetchRoom(roomId);
+          _reconnectController.add(room);
+        } catch (e) {
+          debugPrint('[SYNC] reconnect resync failed: $e');
+        }
+      }
+      wasConnected = connected;
+    });
   }
 
   /// Leave the current room.
@@ -157,6 +231,7 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
     } catch (_) {}
 
     _roomSubscription?.cancel();
+    _connectionSubscription?.cancel();
     _currentRoomId = null;
     emit(const WatchRoomClosed(reason: 'You left the room.'));
   }
@@ -173,6 +248,8 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
   @override
   Future<void> close() {
     _roomSubscription?.cancel();
+    _connectionSubscription?.cancel();
+    _reconnectController.close();
     return super.close();
   }
 }

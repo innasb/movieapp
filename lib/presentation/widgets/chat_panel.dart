@@ -1,6 +1,6 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import '../../core/utils/auth_service.dart';
 import '../../data/datasources/chat_remote_data_source.dart';
 import '../../domain/entities/chat_message.dart';
@@ -43,20 +43,19 @@ class _ChatPanelState extends State<ChatPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+    return PointerInterceptor(
+      child: Material(
+        color: Colors.transparent,
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF141414).withOpacity(0.92),
+            color: const Color(0xEE141414),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border(top: BorderSide(color: Colors.white.withOpacity(0.1))),
+            border: Border(top: BorderSide(color: Colors.white.withOpacity(0.12))),
           ),
           child: Column(children: [
             // Header
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06))),
               ),
@@ -66,15 +65,16 @@ class _ChatPanelState extends State<ChatPanel> {
                 const Text('Chat', style: TextStyle(
                   color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                 const Spacer(),
-                GestureDetector(
-                  onTap: widget.onClose,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
+                PointerInterceptor(
+                  child: IconButton(
+                    onPressed: widget.onClose,
+                    tooltip: 'Close chat',
+                    icon: const Icon(Icons.close, color: Colors.white70, size: 20),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white.withOpacity(0.12),
+                      minimumSize: const Size(36, 36),
+                      padding: EdgeInsets.zero,
                     ),
-                    child: const Icon(Icons.close, color: Colors.white54, size: 18),
                   ),
                 ),
               ]),

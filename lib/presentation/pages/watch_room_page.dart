@@ -1,9 +1,10 @@
-import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:flutter/foundation.dart';
@@ -24,6 +25,9 @@ import '../widgets/chat_panel.dart';
 import '../widgets/call_controls.dart';
 import '../widgets/disconnect_overlay.dart';
 import '../widgets/web_player.dart';
+import '../sync/sync_player.dart';
+import '../sync/playback_sync_engine.dart';
+import '../../domain/entities/watch_room.dart';
 
 class WatchRoomPage extends StatefulWidget {
   final String roomId;
@@ -42,10 +46,19 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
   bool _showRoomCode = true;
 
   // Sync tracking
+  SyncPlayer? _webSyncPlayer;
+  PlaybackSyncEngine? _syncEngine;
+  StreamSubscription<WatchRoom>? _reconnectSub;
   bool _lastKnownIsPlaying = false;
   String _lastKnownUpdatedBy = '';
-  bool _syncWillPlay = false;
-  String _syncTriggeredBy = '';
+
+  @override
+  void dispose() {
+    _reconnectSub?.cancel();
+    _syncEngine?.dispose();
+    _webSyncPlayer?.dispose();
+    super.dispose();
+  }
 
   static const _allowedHosts = [
     'vidlink.pro', 'vidplay.online', 'vidplay.site',
@@ -182,48 +195,111 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     }
   }
 
+  void _ensureWebSyncInitialized(BuildContext ctx, WatchRoomActive state, String baseUrl) {
+    if (!kIsWeb || _syncEngine != null) return;
+    final roomCubit = ctx.read<WatchRoomCubit>();
+    final player = createWebSyncPlayer(baseUrl, roomKey: widget.roomId);
+    _webSyncPlayer = player;
+    _syncEngine = PlaybackSyncEngine(
+      player: player,
+      localClientId: roomCubit.clientId,
+      onBroadcastState: ({
+        required bool isPlaying,
+        int? positionMs,
+        String reason = 'user',
+      }) {
+        return roomCubit.updatePlayback(
+          isPlaying: isPlaying,
+          positionMs: positionMs,
+          reason: reason,
+        );
+      },
+      onBufferingChanged: (buffering) => roomCubit.setBuffering(buffering),
+      onRemoteApplied: ({
+        required bool isPlaying,
+        required int positionMs,
+        required String updatedByUid,
+        required String reason,
+      }) {
+        if (!mounted) return;
+        final activeState = roomCubit.state;
+        String triggerName = 'Someone';
+        if (activeState is WatchRoomActive) {
+          triggerName =
+              activeState.room.members[updatedByUid]?.displayName ?? 'Someone';
+        }
+        final action = reason == 'seek'
+            ? '⏩ Seek (${_formatMs(positionMs)})'
+            : (isPlaying ? '▶ Play' : '⏸ Pause');
+        _showSyncToast(triggerName, action, isPlaying);
+      },
+    );
+
+    _reconnectSub?.cancel();
+    _reconnectSub = roomCubit.onReconnected.listen((room) {
+      debugPrint('[SYNC] applying resync after reconnect');
+      _syncEngine?.onRoomState(room.playbackState, forceResync: true);
+    });
+
+    // Apply the initial fetched room state before the iframe starts playing.
+    _syncEngine!.onRoomState(state.room.playbackState);
+  }
+
+  String _formatMs(int ms) {
+    final totalSec = (ms / 1000).round();
+    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  void _showSyncToast(String triggerName, String action, bool isPlaying) {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              isPlaying ? Icons.play_arrow_rounded : Icons.pause_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '$triggerName synced $action',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        backgroundColor: const Color(0xFFE50914),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      ),
+    );
+  }
+
   /// Called when the sync state changes from Firebase (another user triggered it).
   void _onSyncStateChanged(WatchRoomActive state) {
+    if (kIsWeb) {
+      _syncEngine?.onRoomState(state.room.playbackState);
+      return;
+    }
+
     final ps = state.room.playbackState;
     final myUid = AuthService.currentUid;
 
     // Only react if someone else changed the state
     if (ps.updatedBy != myUid &&
         (ps.isPlaying != _lastKnownIsPlaying || ps.updatedBy != _lastKnownUpdatedBy)) {
-      // Find who triggered
       final member = state.room.members[ps.updatedBy];
       final triggerName = member?.displayName ?? 'Someone';
-
-      // Immediately execute play/pause on the local player
-      _syncWillPlay = ps.isPlaying;
-      _syncTriggeredBy = triggerName;
       _executePlayPause(ps.isPlaying);
 
-      // Show a brief notification
       if (mounted) {
         final action = ps.isPlaying ? '▶ Play' : '⏸ Pause';
-        ScaffoldMessenger.of(context).clearSnackBars();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  ps.isPlaying ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                  color: Colors.white, size: 20,
-                ),
-                const SizedBox(width: 8),
-                Text('$triggerName synced $action',
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              ],
-            ),
-            backgroundColor: const Color(0xFFE50914),
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 2),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          ),
-        );
+        _showSyncToast(triggerName, action, ps.isPlaying);
       }
     }
 
@@ -233,12 +309,15 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
   /// Called when the local user taps Play/Pause sync.
   void _onLocalSyncTap(BuildContext ctx, WatchRoomActive state) {
+    if (kIsWeb && _syncEngine != null) {
+      _syncEngine!.localTogglePlayPause();
+      return;
+    }
     final newIsPlaying = !state.room.playbackState.isPlaying;
-    
-    // Update Firebase — this will notify all other users
-    ctx.read<WatchRoomCubit>().updatePlayback(isPlaying: newIsPlaying);
-
-    // Immediately execute locally too
+    ctx.read<WatchRoomCubit>().updatePlayback(
+          isPlaying: newIsPlaying,
+          reason: newIsPlaying ? 'play' : 'pause',
+        );
     _executePlayPause(newIsPlaying);
   }
 
@@ -315,9 +394,19 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
         BlocProvider(create: (_) => ChatCubit(
           chatDataSource: ChatRemoteDataSource(),
         )..listenToChat(widget.roomId)),
-        BlocProvider(create: (_) => CallCubit()),
+        BlocProvider(create: (_) => CallCubit()..initForRoom(widget.roomId)),
       ],
-      child: BlocConsumer<WatchRoomCubit, WatchRoomState>(
+      child: BlocListener<CallCubit, CallState>(
+        listenWhen: (prev, curr) => curr.error != null && curr.error != prev.error,
+        listener: (ctx, callState) {
+          ScaffoldMessenger.of(ctx).showSnackBar(
+            SnackBar(
+              content: Text(callState.error!),
+              backgroundColor: const Color(0xFFE50914),
+            ),
+          );
+        },
+        child: BlocConsumer<WatchRoomCubit, WatchRoomState>(
         listener: (ctx, state) {
           if (state is WatchRoomClosed) {
             ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
@@ -334,10 +423,15 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
         builder: (ctx, state) {
           if (state is WatchRoomActive) {
             final url = _buildVideoUrl(state);
+            if (kIsWeb) {
+              _ensureWebSyncInitialized(ctx, state, url);
+            }
             // Init WebView once we have room data
             if (_isLoading) {
               _initWebView(url);
             }
+            final bufferingUsers =
+                state.room.bufferingMembers(exceptUid: AuthService.currentUid);
 
             return PopScope(
               canPop: false,
@@ -356,7 +450,9 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
                     Column(children: [
                       Expanded(
                         child: kIsWeb 
-                          ? buildWebPlayer(url) 
+                          ? (_webSyncPlayer != null
+                              ? buildSyncWebPlayerWidget(_webSyncPlayer!)
+                              : buildWebPlayer(url))
                           : defaultTargetPlatform == TargetPlatform.windows
                               ? _isWinWebInitialized
                                   ? win_web.Webview(_winWebCtrl)
@@ -379,15 +475,62 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
                     // Disconnect overlay
                     if (state.partnerDisconnected)
-                      DisconnectOverlay(
-                        message: state.disconnectMessage ?? 'Partner disconnected...',
-                        onContinueAlone: () => ctx.read<WatchRoomCubit>().reconnect(),
+                      PointerInterceptor(
+                        child: DisconnectOverlay(
+                          message: state.disconnectMessage ?? 'Partner disconnected...',
+                          onContinueAlone: () => ctx.read<WatchRoomCubit>().reconnect(),
+                        ),
                       ),
 
-                    // Chat panel
+                    // Buffering indicator ("Waiting for X...")
+                    if (bufferingUsers.isNotEmpty)
+                      Positioned(
+                        bottom: 72,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.85),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                  color: Colors.amber.withOpacity(0.6)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.amber,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Waiting for ${bufferingUsers.map((m) => m.displayName).join(', ')}...',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    // Chat panel (positioned above the bottom bar so the Chat toggle
+                    // button remains accessible too)
                     if (_chatVisible)
                       Positioned(
-                        bottom: 0, left: 0, right: 0,
+                        bottom: 58,
+                        left: 0,
+                        right: 0,
                         height: MediaQuery.of(ctx).size.height * 0.45,
                         child: ChatPanel(
                           roomId: widget.roomId,
@@ -423,6 +566,7 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
             ),
           );
         },
+      ),
       ),
     );
   }
@@ -555,7 +699,8 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
   Widget _buildRoomCodeBanner(BuildContext ctx, WatchRoomActive state) {
     return Positioned(
       top: 8, left: 16, right: 16,
-      child: Container(
+      child: PointerInterceptor(
+        child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
           color: const Color(0xFF1C1C1C).withOpacity(0.95),
@@ -597,6 +742,7 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
             constraints: const BoxConstraints(),
           ),
         ]),
+      ),
       ),
     );
   }

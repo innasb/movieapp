@@ -1,16 +1,32 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:flutter/foundation.dart';
-import '../../data/datasources/webrtc_signaling.dart';
+import 'package:uuid/uuid.dart';
+import '../../core/services/web_call_notification.dart';
 import '../../core/utils/auth_service.dart';
+import '../../core/utils/ringtone.dart';
+import '../../data/datasources/webrtc_signaling.dart';
 import 'call_state.dart';
 
 /// Cubit managing voice/video calls in a Watch Together room.
+///
+/// State machine:
+///   idle -> calling -> connected -> ended -> idle   (caller)
+///   idle -> ringing -> connected -> ended -> idle   (callee)
 class CallCubit extends Cubit<CallState> {
+  static const Duration noAnswerTimeout = Duration(seconds: 30);
+
   WebRTCSignaling? _signaling;
+  StreamSubscription<CallInvite?>? _inviteSub;
+  StreamSubscription<MediaStream>? _remoteStreamSub;
+  StreamSubscription<RTCPeerConnectionState>? _connStateSub;
   Timer? _durationTimer;
+  Timer? _noAnswerTimer;
+
+  String? _roomId;
+  bool _isCaller = false;
 
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
   final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
@@ -19,103 +35,324 @@ class CallCubit extends Cubit<CallState> {
     initRenderers();
   }
 
-  /// Initialize renderers.
+  /// Initialize video renderers.
   Future<void> initRenderers() async {
     await localRenderer.initialize();
     await remoteRenderer.initialize();
   }
 
-  /// Start a voice call.
-  Future<void> startVoiceCall(String roomId, {bool isOffer = true}) async {
-    await _startCall(roomId, CallType.voice, isOffer: isOffer);
+  /// Subscribe to incoming call invites for [roomId] as soon as the user
+  /// enters the room.
+  Future<void> initForRoom(String roomId) async {
+    if (_roomId == roomId && _inviteSub != null) return;
+    _roomId = roomId;
+
+    await AuthService.ensureAuthenticated();
+    final uid = AuthService.currentUid;
+    debugPrint('[CALL] initForRoom roomId=$roomId uid=$uid');
+
+    await _inviteSub?.cancel();
+    await _signaling?.dispose();
+
+    _signaling = WebRTCSignaling(roomId: roomId, localUid: uid);
+    _attachPeerListeners(_signaling!);
+
+    _inviteSub = _signaling!.listenToCallInvite().listen(
+      _onInviteChanged,
+      onError: (e) => debugPrint('[CALL] invite stream error: $e'),
+    );
   }
 
-  /// Start a video call.
-  Future<void> startVideoCall(String roomId, {bool isOffer = true}) async {
-    await _startCall(roomId, CallType.video, isOffer: isOffer);
-  }
+  void _attachPeerListeners(WebRTCSignaling sig) {
+    _remoteStreamSub?.cancel();
+    _remoteStreamSub = sig.onRemoteStream.listen((stream) {
+      debugPrint('[CALL] remote stream attached');
+      remoteRenderer.srcObject = stream;
+      if (state.status != CallStatus.connected) {
+        _noAnswerTimer?.cancel();
+        stopRingtone();
+        clearIncomingCallWebNotification();
+        emit(state.copyWith(status: CallStatus.connected));
+        _startDurationTimer();
+      }
+    });
 
-  /// Core call initiation logic.
-  Future<void> _startCall(String roomId, CallType type, {bool isOffer = true}) async {
-    if (state.status != CallStatus.idle && state.status != CallStatus.ended) {
-      return; // Prevent multiple rapid taps
-    }
-
-    try {
-      // Temporarily emit calling state to prevent rapid taps while requesting permissions
-      emit(state.copyWith(
-        status: CallStatus.calling,
-        callType: type,
-        isCameraOn: type == CallType.video,
-      ));
-
-      // Request permissions on non-web platforms (WebRTC getUserMedia handles it natively on Web)
-      if (!kIsWeb) {
-        final statuses = await [
-          Permission.camera,
-          Permission.microphone,
-        ].request();
-
-        if (statuses[Permission.microphone] != PermissionStatus.granted ||
-            (type == CallType.video && statuses[Permission.camera] != PermissionStatus.granted)) {
-          emit(state.copyWith(
-            status: CallStatus.ended,
-            error: 'Microphone or Camera permission denied.',
-          ));
-          return;
+    _connStateSub?.cancel();
+    _connStateSub = sig.onConnectionState.listen((rtcState) {
+      if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+        _noAnswerTimer?.cancel();
+        stopRingtone();
+        clearIncomingCallWebNotification();
+        if (state.status != CallStatus.connected) {
+          emit(state.copyWith(status: CallStatus.connected));
+          _startDurationTimer();
+        }
+      } else if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+          rtcState == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+        if (state.isActive) {
+          endCall();
         }
       }
+    });
+  }
 
-      _signaling = WebRTCSignaling(
-        roomId: roomId,
-        localUid: AuthService.currentUid,
+  void _onInviteChanged(CallInvite? invite) {
+    if (isClosed) return;
+    if (invite == null) return;
+
+    final myUid = AuthService.currentUid;
+    debugPrint('[CALL] <- invite snapshot callId=${invite.callId} '
+        'status=${invite.status} from=${invite.fromUid} (me=$myUid) '
+        'localStatus=${state.status}');
+
+    // Ignore stale invites older than 60s
+    if (invite.createdAtMs > 0) {
+      final ageMs = DateTime.now().millisecondsSinceEpoch - invite.createdAtMs;
+      if (ageMs > 60000 && invite.status == 'ringing') {
+        debugPrint('[CALL] ignoring stale ringing invite (age=${ageMs}ms)');
+        return;
+      }
+    }
+
+    // Incoming call for callee
+    if (invite.status == 'ringing' &&
+        invite.fromUid.isNotEmpty &&
+        invite.fromUid != myUid &&
+        (state.status == CallStatus.idle || state.status == CallStatus.ended)) {
+      final type =
+          invite.callType == 'video' ? CallType.video : CallType.voice;
+      _isCaller = false;
+      emit(CallState(
+        status: CallStatus.ringing,
+        callType: type,
+        callId: invite.callId,
+        callerUid: invite.fromUid,
+        callerName: invite.fromName,
+        isCameraOn: type == CallType.video,
+      ));
+      startRingtone();
+      showIncomingCallWebNotification(
+        callerName: invite.fromName,
+        isVideo: type == CallType.video,
+        roomId: _roomId ?? '',
       );
+      _startNoAnswerTimeout(invite.callId, isCaller: false);
+      return;
+    }
 
-      // Get local media
+    // Only react to terminal/accept transitions for the call we are currently in
+    if (state.callId != null && invite.callId != state.callId) return;
+
+    if (invite.status == 'accepted' && _isCaller && state.status == CallStatus.calling) {
+      debugPrint('[CALL] <- call-accept received');
+      _noAnswerTimer?.cancel();
+      return;
+    }
+
+    if (invite.status == 'rejected' && _isCaller && state.status == CallStatus.calling) {
+      debugPrint('[CALL] <- call-reject received');
+      _cleanupToEnded(error: '${invite.fromName.isNotEmpty ? "Call" : "Call"} declined.');
+      return;
+    }
+
+    if ((invite.status == 'cancelled' || invite.status == 'ended') &&
+        state.isActive) {
+      debugPrint('[CALL] <- remote ${invite.status}');
+      _cleanupToEnded();
+    }
+  }
+
+  /// Start a voice call.
+  Future<void> startVoiceCall(String roomId) =>
+      _startCall(roomId, CallType.voice);
+
+  /// Start a video call.
+  Future<void> startVideoCall(String roomId) =>
+      _startCall(roomId, CallType.video);
+
+  Future<void> _startCall(String roomId, CallType type) async {
+    if (state.status != CallStatus.idle && state.status != CallStatus.ended) {
+      return;
+    }
+    await initForRoom(roomId);
+
+    final callId = const Uuid().v4();
+    _isCaller = true;
+
+    debugPrint('[CALL] starting ${type.name} call callId=$callId');
+    emit(CallState(
+      status: CallStatus.calling,
+      callType: type,
+      callId: callId,
+      isCameraOn: type == CallType.video,
+    ));
+
+    try {
+      if (!await _ensurePermissions(type)) {
+        emit(const CallState(
+          status: CallStatus.ended,
+          error: 'Microphone or Camera permission denied.',
+        ));
+        _resetToIdleSoon();
+        return;
+      }
+
       final localStream = await _signaling!.initLocalStream(
         audio: true,
         video: type == CallType.video,
       );
       localRenderer.srcObject = localStream;
 
-      // Listen for remote stream
-      _signaling!.onRemoteStream.listen((stream) {
-        remoteRenderer.srcObject = stream;
-        emit(state.copyWith(status: CallStatus.connected));
-        _startDurationTimer();
-      });
+      // Send call-invite + create offer
+      await _signaling!.sendCallEvent(
+        eventType: 'call-invite',
+        callId: callId,
+        status: 'ringing',
+        callType: type.name,
+        fromName: AuthService.displayName,
+      );
 
-      // Listen for connection state
-      _signaling!.onConnectionState.listen((rtcState) {
-        if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
-          if (state.status != CallStatus.connected) {
-            emit(state.copyWith(status: CallStatus.connected));
-            _startDurationTimer();
-          }
-        } else if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
-                   rtcState == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
-          endCall();
-        }
-      });
-
-      // Check if an offer from the other user already exists
-      final hasOffer = await _signaling!.checkIfOfferExists();
-
-      if (hasOffer) {
-        await _signaling!.createAnswer();
-        emit(state.copyWith(status: CallStatus.connected));
-        _startDurationTimer();
-      } else {
-        await _signaling!.createOffer();
-      }
+      await _signaling!.createOffer(callId);
+      _startNoAnswerTimeout(callId, isCaller: true);
     } catch (e, stack) {
-      print('WebRTC StartCall Error: $e');
-      print(stack);
-      emit(state.copyWith(
-        status: CallStatus.ended,
-        error: e.toString(),
-      ));
+      debugPrint('[CALL] startCall error: $e\n$stack');
+      await _signaling?.closePeer(clearSignaling: true);
+      emit(CallState(status: CallStatus.ended, error: e.toString()));
+      _resetToIdleSoon();
     }
+  }
+
+  /// Callee accepts the incoming call.
+  Future<void> acceptCall() async {
+    if (state.status != CallStatus.ringing || state.callId == null) return;
+    final callId = state.callId!;
+    final type = state.callType;
+
+    debugPrint('[CALL] accepting callId=$callId');
+    _noAnswerTimer?.cancel();
+    stopRingtone();
+    clearIncomingCallWebNotification();
+
+    try {
+      if (!await _ensurePermissions(type)) {
+        await rejectCall();
+        return;
+      }
+
+      final localStream = await _signaling!.initLocalStream(
+        audio: true,
+        video: type == CallType.video,
+      );
+      localRenderer.srcObject = localStream;
+
+      await _signaling!.sendCallEvent(
+        eventType: 'call-accept',
+        callId: callId,
+        status: 'accepted',
+      );
+
+      await _signaling!.createAnswer(callId);
+      emit(state.copyWith(status: CallStatus.connected));
+      _startDurationTimer();
+    } catch (e, stack) {
+      debugPrint('[CALL] acceptCall error: $e\n$stack');
+      await _cleanupToEnded(error: e.toString());
+    }
+  }
+
+  /// Callee declines the incoming call.
+  Future<void> rejectCall() async {
+    if (state.status != CallStatus.ringing || state.callId == null) return;
+    final callId = state.callId!;
+    debugPrint('[CALL] rejecting callId=$callId');
+    _noAnswerTimer?.cancel();
+    stopRingtone();
+    clearIncomingCallWebNotification();
+
+    try {
+      await _signaling?.sendCallEvent(
+        eventType: 'call-reject',
+        callId: callId,
+        status: 'rejected',
+      );
+    } catch (_) {}
+
+    await _cleanupToEnded();
+  }
+
+  /// Caller cancels or either party ends an active call.
+  Future<void> endCall() async {
+    final callId = state.callId;
+    final wasCalling = state.status == CallStatus.calling;
+    debugPrint('[CALL] endCall callId=$callId wasCalling=$wasCalling');
+
+    _noAnswerTimer?.cancel();
+    stopRingtone();
+    clearIncomingCallWebNotification();
+
+    if (callId != null && _signaling != null) {
+      try {
+        await _signaling!.sendCallEvent(
+          eventType: wasCalling ? 'call-cancel' : 'call-end',
+          callId: callId,
+          status: wasCalling ? 'cancelled' : 'ended',
+        );
+      } catch (_) {}
+    }
+
+    await _cleanupToEnded();
+  }
+
+  Future<bool> _ensurePermissions(CallType type) async {
+    if (kIsWeb) return true;
+    final statuses = await [Permission.camera, Permission.microphone].request();
+    return statuses[Permission.microphone] == PermissionStatus.granted &&
+        (type != CallType.video ||
+            statuses[Permission.camera] == PermissionStatus.granted);
+  }
+
+  void _startNoAnswerTimeout(String callId, {required bool isCaller}) {
+    _noAnswerTimer?.cancel();
+    _noAnswerTimer = Timer(noAnswerTimeout, () async {
+      if (isClosed) return;
+      if (state.callId != callId) return;
+      if (state.status != CallStatus.calling && state.status != CallStatus.ringing) {
+        return;
+      }
+      debugPrint('[CALL] no-answer timeout (30s) for callId=$callId');
+      if (isCaller) {
+        await _signaling?.sendCallEvent(
+          eventType: 'call-cancel',
+          callId: callId,
+          status: 'cancelled',
+        );
+      }
+      await _cleanupToEnded(error: isCaller ? 'No answer.' : null);
+    });
+  }
+
+  Future<void> _cleanupToEnded({String? error}) async {
+    _durationTimer?.cancel();
+    _noAnswerTimer?.cancel();
+    stopRingtone();
+    clearIncomingCallWebNotification();
+
+    await _signaling?.closePeer(clearSignaling: true);
+    localRenderer.srcObject = null;
+    remoteRenderer.srcObject = null;
+
+    if (!isClosed) {
+      emit(CallState(status: CallStatus.ended, error: error));
+      _resetToIdleSoon();
+    }
+  }
+
+  void _resetToIdleSoon() {
+    Future.delayed(const Duration(seconds: 1), () {
+      if (!isClosed && state.status == CallStatus.ended) {
+        emit(const CallState());
+      }
+    });
   }
 
   /// Toggle mute.
@@ -132,23 +369,6 @@ class CallCubit extends Cubit<CallState> {
     emit(state.copyWith(isCameraOn: newCameraState));
   }
 
-  /// End the call.
-  Future<void> endCall() async {
-    _durationTimer?.cancel();
-    await _signaling?.hangUp();
-
-    localRenderer.srcObject = null;
-    remoteRenderer.srcObject = null;
-
-    emit(const CallState(status: CallStatus.ended));
-
-    // Reset to idle after a short delay
-    await Future.delayed(const Duration(seconds: 1));
-    if (!isClosed) {
-      emit(const CallState());
-    }
-  }
-
   void _startDurationTimer() {
     _durationTimer?.cancel();
     var seconds = 0;
@@ -163,6 +383,12 @@ class CallCubit extends Cubit<CallState> {
   @override
   Future<void> close() async {
     _durationTimer?.cancel();
+    _noAnswerTimer?.cancel();
+    stopRingtone();
+    clearIncomingCallWebNotification();
+    await _inviteSub?.cancel();
+    await _remoteStreamSub?.cancel();
+    await _connStateSub?.cancel();
     await _signaling?.dispose();
     await localRenderer.dispose();
     await remoteRenderer.dispose();

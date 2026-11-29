@@ -14,5 +14,41 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  console.log("Background message received. ", payload);
+  console.log("[CALL-SW] Background message received:", payload);
+  const data = payload.data || {};
+  if (data.type === 'call-invite') {
+    const caller = data.fromName || 'Someone';
+    const kind = data.callType === 'video' ? 'Video Call' : 'Voice Call';
+    return self.registration.showNotification(`Incoming ${kind}`, {
+      body: `${caller} is calling you on Watchy`,
+      icon: 'icons/Icon-192.png',
+      tag: `watchy-call-${data.roomId || ''}`,
+      requireInteraction: true,
+      data: { roomId: data.roomId || '', callId: data.callId || '' },
+      actions: [
+        { action: 'accept', title: 'Open Room' },
+        { action: 'dismiss', title: 'Dismiss' },
+      ],
+    });
+  }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  if (event.action === 'dismiss') return;
+  const roomId = event.notification.data && event.notification.data.roomId;
+  const targetUrl = roomId ? `./#/room/${roomId}` : './';
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if ('focus' in client) {
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl);
+      }
+    })
+  );
 });

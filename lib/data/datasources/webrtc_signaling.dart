@@ -1,9 +1,43 @@
 import 'dart:async';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+/// Call invite payload stored at `rooms/{roomId}/call/invite`.
+class CallInvite {
+  final String callId;
+  final String fromUid;
+  final String fromName;
+  final String callType; // 'voice' | 'video'
+  /// 'ringing' | 'accepted' | 'rejected' | 'cancelled' | 'ended'
+  final String status;
+  final int createdAtMs;
+
+  const CallInvite({
+    required this.callId,
+    required this.fromUid,
+    required this.fromName,
+    required this.callType,
+    required this.status,
+    required this.createdAtMs,
+  });
+
+  factory CallInvite.fromMap(Map<dynamic, dynamic> map) {
+    return CallInvite(
+      callId: map['callId']?.toString() ?? '',
+      fromUid: map['fromUid']?.toString() ?? '',
+      fromName: map['fromName']?.toString() ?? 'Someone',
+      callType: map['callType']?.toString() ?? 'voice',
+      status: map['status']?.toString() ?? 'ended',
+      createdAtMs: (map['createdAt'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 /// WebRTC signaling service using Firebase Realtime Database.
-/// Handles offer/answer exchange and ICE candidate negotiation.
+/// Handles call invite/accept/reject/cancel/end events, SDP offer/answer
+/// exchange, and ICE candidate negotiation with early-candidate queueing.
 class WebRTCSignaling {
   final FirebaseDatabase _database;
   final String roomId;
@@ -13,13 +47,19 @@ class WebRTCSignaling {
   MediaStream? _localStream;
   MediaStream? _remoteStream;
 
+  bool _remoteDescriptionSet = false;
+  bool _answerApplied = false;
+  final List<RTCIceCandidate> _pendingRemoteCandidates = [];
+
   final _remoteStreamController = StreamController<MediaStream>.broadcast();
   Stream<MediaStream> get onRemoteStream => _remoteStreamController.stream;
 
-  final _connectionStateController = StreamController<RTCPeerConnectionState>.broadcast();
-  Stream<RTCPeerConnectionState> get onConnectionState => _connectionStateController.stream;
+  final _connectionStateController =
+      StreamController<RTCPeerConnectionState>.broadcast();
+  Stream<RTCPeerConnectionState> get onConnectionState =>
+      _connectionStateController.stream;
 
-  final List<StreamSubscription> _subscriptions = [];
+  final List<StreamSubscription> _callSubscriptions = [];
 
   WebRTCSignaling({
     required this.roomId,
@@ -27,16 +67,82 @@ class WebRTCSignaling {
     FirebaseDatabase? database,
   }) : _database = database ?? FirebaseDatabase.instance;
 
-  DatabaseReference get _signalingRef =>
-      _database.ref('rooms/$roomId/signaling');
+  DatabaseReference get _callRef => _database.ref('rooms/$roomId/call');
 
-  /// ICE servers configuration for STUN/TURN.
-  static const Map<String, dynamic> _iceServers = {
-    'iceServers': [
+  /// ICE servers configuration (STUN + optional TURN from `.env`).
+  ///
+  /// For users behind symmetric / strict NATs, set `TURN_URL`, `TURN_USERNAME`,
+  /// and `TURN_CREDENTIAL` in `.env` (e.g. from Metered.ca or a self-hosted
+  /// coturn server).
+  static Map<String, dynamic> get _iceServers {
+    final servers = <Map<String, dynamic>>[
       {'urls': 'stun:stun.l.google.com:19302'},
       {'urls': 'stun:stun1.l.google.com:19302'},
-    ]
-  };
+    ];
+
+    final turnUrl = dotenv.env['TURN_URL']?.trim() ?? '';
+    final turnUser = dotenv.env['TURN_USERNAME']?.trim() ?? '';
+    final turnPass = dotenv.env['TURN_CREDENTIAL']?.trim() ?? '';
+
+    if (turnUrl.isNotEmpty) {
+      servers.add({
+        'urls': turnUrl,
+        if (turnUser.isNotEmpty) 'username': turnUser,
+        if (turnPass.isNotEmpty) 'credential': turnPass,
+      });
+    } else {
+      debugPrint(
+          '[CALL] Warning: No TURN_URL configured in .env. Calls behind strict NATs may fail.');
+    }
+
+    return {'iceServers': servers};
+  }
+
+  /// Listen to incoming call invite state on `rooms/{roomId}/call/invite`.
+  /// Subscribing as soon as the user enters the room ensures the callee
+  /// receives `call-invite` even if the offer arrives slightly earlier/later.
+  Stream<CallInvite?> listenToCallInvite() {
+    return _callRef.child('invite').onValue.map((event) {
+      final val = event.snapshot.value;
+      if (val == null || val is! Map) return null;
+      return CallInvite.fromMap(Map<dynamic, dynamic>.from(val));
+    });
+  }
+
+  /// Publish a call lifecycle event (`call-invite`, `call-accept`,
+  /// `call-reject`, `call-cancel`, `call-end`).
+  Future<void> sendCallEvent({
+    required String eventType,
+    required String callId,
+    required String status,
+    String? callType,
+    String? fromName,
+  }) async {
+    debugPrint('[CALL] -> event=$eventType callId=$callId status=$status');
+    final updates = <String, dynamic>{
+      'callId': callId,
+      'status': status,
+      'lastEvent': eventType,
+      'updatedAt': ServerValue.timestamp,
+      'updatedBy': localUid,
+    };
+    if (eventType == 'call-invite') {
+      updates['fromUid'] = localUid;
+      updates['fromName'] = fromName ?? 'Someone';
+      updates['callType'] = callType ?? 'voice';
+      updates['createdAt'] = ServerValue.timestamp;
+    }
+
+    await _callRef.child('invite').update(updates);
+    await _callRef.child('events').push().set({
+      'type': eventType,
+      'callId': callId,
+      'fromUid': localUid,
+      if (fromName != null) 'fromName': fromName,
+      if (callType != null) 'callType': callType,
+      'timestamp': ServerValue.timestamp,
+    });
+  }
 
   /// Initialize WebRTC and get local media stream.
   Future<MediaStream> initLocalStream({
@@ -55,171 +161,210 @@ class WebRTCSignaling {
     };
 
     _localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
+    debugPrint('[CALL] local stream acquired (audio=$audio, video=$video)');
     return _localStream!;
   }
 
   /// Create peer connection and set up event handlers.
-  Future<void> _createPeerConnection() async {
-    _peerConnection = await createPeerConnection(_iceServers);
+  Future<void> _createPeerConnection(String callId) async {
+    _remoteDescriptionSet = false;
+    _answerApplied = false;
+    _pendingRemoteCandidates.clear();
 
-    // Add local stream tracks to connection
+    _peerConnection = await createPeerConnection(_iceServers);
+    debugPrint('[CALL] RTCPeerConnection created for callId=$callId');
+
     if (_localStream != null) {
       for (final track in _localStream!.getTracks()) {
         await _peerConnection!.addTrack(track, _localStream!);
       }
     }
 
-    // Handle incoming remote stream
     _peerConnection!.onTrack = (RTCTrackEvent event) {
-      print('WebRTC: onTrack fired!');
+      debugPrint('[CALL] onTrack fired (streams=${event.streams.length})');
       if (event.streams.isNotEmpty) {
         _remoteStream = event.streams[0];
-        _remoteStreamController.add(_remoteStream!);
-      } else {
-        print('WebRTC Warning: onTrack fired but event.streams is empty!');
+        if (!_remoteStreamController.isClosed) {
+          _remoteStreamController.add(_remoteStream!);
+        }
       }
     };
 
     _peerConnection!.onAddStream = (MediaStream stream) {
-      print('WebRTC: onAddStream fired! Got remote stream.');
+      debugPrint('[CALL] onAddStream fired');
       _remoteStream = stream;
-      _remoteStreamController.add(_remoteStream!);
+      if (!_remoteStreamController.isClosed) {
+        _remoteStreamController.add(_remoteStream!);
+      }
     };
 
-    // Handle ICE candidates
     _peerConnection!.onIceCandidate = (RTCIceCandidate candidate) {
-      _signalingRef.child('candidates/$localUid').push().set({
+      if (candidate.candidate == null || candidate.candidate!.isEmpty) return;
+      debugPrint('[CALL] -> local ICE candidate');
+      _callRef.child('candidates/$localUid').push().set({
+        'callId': callId,
         'candidate': candidate.candidate,
         'sdpMid': candidate.sdpMid,
         'sdpMLineIndex': candidate.sdpMLineIndex,
       });
     };
 
-    // Connection state changes
     _peerConnection!.onConnectionState = (RTCPeerConnectionState state) {
-      print('WebRTC Connection State: $state');
-      _connectionStateController.add(state);
+      debugPrint('[CALL] RTCPeerConnectionState = $state');
+      if (!_connectionStateController.isClosed) {
+        _connectionStateController.add(state);
+      }
     };
 
     _peerConnection!.onIceConnectionState = (RTCIceConnectionState state) {
-      print('WebRTC ICE Connection State: $state');
+      debugPrint('[CALL] RTCIceConnectionState = $state');
     };
   }
 
-  /// Check if an offer from another user already exists.
-  Future<bool> checkIfOfferExists() async {
-    final event = await _signalingRef.child('offer').once();
-    final snapshot = event.snapshot;
-    if (snapshot.exists) {
-      final data = Map<dynamic, dynamic>.from(snapshot.value as Map);
-      if (data['from'] != localUid) {
-        return true;
+  Future<void> _flushQueuedCandidates() async {
+    if (_peerConnection == null || !_remoteDescriptionSet) return;
+    if (_pendingRemoteCandidates.isNotEmpty) {
+      debugPrint(
+          '[CALL] flushing ${_pendingRemoteCandidates.length} queued ICE candidates');
+    }
+    for (final c in _pendingRemoteCandidates) {
+      try {
+        await _peerConnection!.addCandidate(c);
+      } catch (e) {
+        debugPrint('[CALL] addCandidate (flushed) error: $e');
       }
     }
-    return false;
+    _pendingRemoteCandidates.clear();
   }
 
-  /// Create an offer (caller side).
-  Future<void> createOffer() async {
-    print('WebRTC: Creating Offer...');
-    await _createPeerConnection();
+  /// Create an offer (caller side) and listen for answer + ICE candidates.
+  Future<void> createOffer(String callId) async {
+    debugPrint('[CALL] creating offer for callId=$callId...');
+    // Clear any stale offer/answer/candidates from a previous call
+    await _callRef.child('offer').remove();
+    await _callRef.child('answer').remove();
+    await _callRef.child('candidates').remove();
 
-    final offerConstraints = <String, dynamic>{
+    await _createPeerConnection(callId);
+
+    final offer = await _peerConnection!.createOffer(<String, dynamic>{
       'mandatory': {
         'OfferToReceiveAudio': true,
         'OfferToReceiveVideo': true,
       },
-    };
-    final offer = await _peerConnection!.createOffer(offerConstraints);
+    });
     await _peerConnection!.setLocalDescription(offer);
 
-    // Send offer via Firebase
-    await _signalingRef.child('offer').set({
+    await _callRef.child('offer').set({
+      'callId': callId,
       'sdp': offer.sdp,
       'type': offer.type,
       'from': localUid,
     });
-    print('WebRTC: Offer sent to Firebase.');
+    debugPrint('[CALL] -> offer written to RTDB');
 
-    // Listen for answer
-    final answerSub = _signalingRef.child('answer').onValue.listen((event) async {
-      if (event.snapshot.value != null) {
-        print('WebRTC: Received Answer from Firebase!');
-        final data = Map<dynamic, dynamic>.from(event.snapshot.value as Map);
-        final answer = RTCSessionDescription(
-          data['sdp'] as String,
-          data['type'] as String,
-        );
-        await _peerConnection?.setRemoteDescription(answer);
-        print('WebRTC: Remote description set.');
-      }
+    // Listen for remote answer matching this callId
+    final answerSub = _callRef.child('answer').onValue.listen((event) async {
+      final val = event.snapshot.value;
+      if (val == null || val is! Map || _answerApplied) return;
+      final data = Map<dynamic, dynamic>.from(val);
+      if (data['callId'] != callId || data['from'] == localUid) return;
+
+      _answerApplied = true;
+      debugPrint('[CALL] <- received answer for callId=$callId');
+      final answer = RTCSessionDescription(
+        data['sdp'] as String,
+        data['type'] as String,
+      );
+      await _peerConnection?.setRemoteDescription(answer);
+      _remoteDescriptionSet = true;
+      await _flushQueuedCandidates();
     });
-    _subscriptions.add(answerSub);
+    _callSubscriptions.add(answerSub);
 
-    // Listen for remote ICE candidates
-    _listenForRemoteCandidates();
+    _listenForRemoteCandidates(callId);
   }
 
-  /// Create an answer (callee side).
-  Future<void> createAnswer() async {
-    print('WebRTC: Creating Answer...');
-    await _createPeerConnection();
+  /// Accept an incoming call (callee side): wait for offer if needed, set
+  /// remote description, flush ICE candidates, and write answer.
+  Future<void> createAnswer(String callId) async {
+    debugPrint('[CALL] creating answer for callId=$callId...');
+    await _createPeerConnection(callId);
 
-    // Get the offer
-    final offerEvent = await _signalingRef.child('offer').once();
-    final offerSnapshot = offerEvent.snapshot;
-    if (!offerSnapshot.exists) {
-      print('WebRTC Error: No call offer found!');
-      throw Exception('No call offer found.');
-    }
-
-    final offerData = Map<dynamic, dynamic>.from(offerSnapshot.value as Map);
+    final offerData = await _waitForOffer(callId);
     final offer = RTCSessionDescription(
       offerData['sdp'] as String,
       offerData['type'] as String,
     );
 
-    print('WebRTC: Setting remote description from Offer...');
     await _peerConnection!.setRemoteDescription(offer);
+    _remoteDescriptionSet = true;
+    await _flushQueuedCandidates();
 
     final answer = await _peerConnection!.createAnswer();
     await _peerConnection!.setLocalDescription(answer);
 
-    // Send answer via Firebase
-    await _signalingRef.child('answer').set({
+    await _callRef.child('answer').set({
+      'callId': callId,
       'sdp': answer.sdp,
       'type': answer.type,
       'from': localUid,
     });
-    print('WebRTC: Answer sent to Firebase.');
+    debugPrint('[CALL] -> answer written to RTDB');
 
-    // Listen for remote ICE candidates
-    _listenForRemoteCandidates();
+    _listenForRemoteCandidates(callId);
   }
 
-  /// Listen for ICE candidates from the remote peer.
-  void _listenForRemoteCandidates() {
-    final candidatesRef = _signalingRef.child('candidates');
+  Future<Map<dynamic, dynamic>> _waitForOffer(String callId) async {
+    final completer = Completer<Map<dynamic, dynamic>>();
+    StreamSubscription? sub;
+    sub = _callRef.child('offer').onValue.listen((event) {
+      final val = event.snapshot.value;
+      if (val is Map && val['callId'] == callId && !completer.isCompleted) {
+        completer.complete(Map<dynamic, dynamic>.from(val));
+        sub?.cancel();
+      }
+    });
+    try {
+      return await completer.future.timeout(const Duration(seconds: 10));
+    } finally {
+      await sub.cancel();
+    }
+  }
+
+  /// Listen for ICE candidates from the remote peer, queueing any that arrive
+  /// before `setRemoteDescription` completes.
+  void _listenForRemoteCandidates(String callId) {
+    final candidatesRef = _callRef.child('candidates');
 
     final sub = candidatesRef.onChildAdded.listen((event) {
       final senderUid = event.snapshot.key;
-      if (senderUid == localUid) return; // Skip own candidates
+      if (senderUid == null || senderUid == localUid) return;
 
-      // Listen for individual candidates under this sender
-      final candidateSub = candidatesRef.child(senderUid!).onChildAdded.listen((candidateEvent) {
-        if (candidateEvent.snapshot.value != null) {
-          final data = Map<dynamic, dynamic>.from(candidateEvent.snapshot.value as Map);
-          final candidate = RTCIceCandidate(
-            data['candidate'] as String?,
-            data['sdpMid'] as String?,
-            data['sdpMLineIndex'] as int?,
-          );
-          _peerConnection?.addCandidate(candidate);
+      final candidateSub =
+          candidatesRef.child(senderUid).onChildAdded.listen((candidateEvent) {
+        final val = candidateEvent.snapshot.value;
+        if (val == null || val is! Map) return;
+        final data = Map<dynamic, dynamic>.from(val);
+        if (data['callId'] != null && data['callId'] != callId) return;
+
+        final candidate = RTCIceCandidate(
+          data['candidate'] as String?,
+          data['sdpMid'] as String?,
+          (data['sdpMLineIndex'] as num?)?.toInt(),
+        );
+
+        if (_remoteDescriptionSet && _peerConnection != null) {
+          debugPrint('[CALL] <- adding remote ICE candidate from $senderUid');
+          _peerConnection!.addCandidate(candidate);
+        } else {
+          debugPrint('[CALL] <- queueing early ICE candidate from $senderUid');
+          _pendingRemoteCandidates.add(candidate);
         }
       });
-      _subscriptions.add(candidateSub);
+      _callSubscriptions.add(candidateSub);
     });
-    _subscriptions.add(sub);
+    _callSubscriptions.add(sub);
   }
 
   /// Toggle microphone mute.
@@ -240,35 +385,63 @@ class WebRTCSignaling {
     }
   }
 
-  /// End the call and clean up.
-  Future<void> hangUp() async {
-    // Close peer connection
-    await _peerConnection?.close();
+  /// Close peer connection, stop all tracks, and cancel active call listeners.
+  Future<void> closePeer({bool clearSignaling = false}) async {
+    debugPrint('[CALL] cleaning up peer connection & tracks (clear=$clearSignaling)');
+    for (final sub in _callSubscriptions) {
+      await sub.cancel();
+    }
+    _callSubscriptions.clear();
+
+    _pendingRemoteCandidates.clear();
+    _remoteDescriptionSet = false;
+    _answerApplied = false;
+
+    try {
+      await _peerConnection?.close();
+    } catch (_) {}
     _peerConnection = null;
 
-    // Stop local stream
-    _localStream?.getTracks().forEach((track) => track.stop());
-    _localStream?.dispose();
-    _localStream = null;
-
-    // Clean up signaling data
-    await _signalingRef.remove();
-
-    // Cancel subscriptions
-    for (final sub in _subscriptions) {
-      sub.cancel();
+    if (_localStream != null) {
+      for (final track in _localStream!.getTracks()) {
+        try {
+          track.stop();
+        } catch (_) {}
+      }
+      try {
+        await _localStream!.dispose();
+      } catch (_) {}
+      _localStream = null;
     }
-    _subscriptions.clear();
+
+    if (_remoteStream != null) {
+      for (final track in _remoteStream!.getTracks()) {
+        try {
+          track.stop();
+        } catch (_) {}
+      }
+      _remoteStream = null;
+    }
+
+    if (clearSignaling) {
+      try {
+        await _callRef.child('offer').remove();
+        await _callRef.child('answer').remove();
+        await _callRef.child('candidates').remove();
+      } catch (_) {}
+    }
   }
+
+  /// End the call and clean up.
+  Future<void> hangUp() => closePeer(clearSignaling: true);
 
   /// Dispose all resources.
   Future<void> dispose() async {
-    await hangUp();
+    await closePeer(clearSignaling: false);
     await _remoteStreamController.close();
     await _connectionStateController.close();
   }
 
-  /// Get local stream (if initialized).
   MediaStream? get localStream => _localStream;
   MediaStream? get remoteStream => _remoteStream;
   RTCPeerConnection? get peerConnection => _peerConnection;

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:firebase_database/firebase_database.dart';
 import '../../core/utils/auth_service.dart';
+import '../../core/utils/server_clock.dart';
 import '../../domain/entities/watch_room.dart';
 import '../models/watch_room_model.dart';
 
@@ -70,8 +71,11 @@ class RoomRemoteDataSource {
       createdAt: now,
     );
 
-    // Write room data
-    await roomRef.set(roomData.toMap());
+    // Write room data (playback timestamp comes from the server clock)
+    final roomMap = roomData.toMap();
+    (roomMap['playbackState'] as Map<String, dynamic>)['updatedAt'] =
+        ServerValue.timestamp;
+    await roomRef.set(roomMap);
 
     // Write member data
     await roomRef.child('members/$uid').set({
@@ -157,14 +161,44 @@ class RoomRemoteDataSource {
       // Delete the room
       await _roomsRef.child(roomId).remove();
     } else {
-      // Pause playback when someone leaves
+      // Pause playback when someone leaves — at the position the room is at
+      // right now (computed from the authoritative state), so the others
+      // don't jump back to a stale timestamp.
+      final psSnap = await _roomsRef.child('$roomId/playbackState').get();
+      int? positionMs;
+      if (psSnap.exists && psSnap.value is Map) {
+        final ps = PlaybackStateModel.fromMap(psSnap.value as Map);
+        positionMs = ps.expectedPositionMs(ServerClock.instance.nowMs());
+      }
       await updatePlaybackState(
         roomId: roomId,
         isPlaying: false,
-        currentTime: null,
+        positionMs: positionMs,
+        originId: 'leave-$uid',
         reason: 'user_left',
       );
     }
+  }
+
+  /// Fetch the latest room snapshot once (used by late joiners / reconnects
+  /// so they can apply the current state BEFORE starting playback).
+  Future<WatchRoom> fetchRoom(String roomId) async {
+    final snap = await _roomsRef.child(roomId).get();
+    if (!snap.exists || snap.value == null) {
+      throw Exception('Room has been deleted.');
+    }
+    return WatchRoomModel.fromMap(
+      roomId,
+      Map<dynamic, dynamic>.from(snap.value as Map),
+    );
+  }
+
+  /// Emits true/false whenever the RTDB connection goes up/down.
+  Stream<bool> connectionChanges() {
+    return _database
+        .ref('.info/connected')
+        .onValue
+        .map((e) => e.snapshot.value == true);
   }
 
   /// Listen to room state changes in real-time.
@@ -180,53 +214,62 @@ class RoomRemoteDataSource {
     });
   }
 
-  /// Update the playback state (play/pause/seek).
+  /// Write the authoritative playback state (play/pause/seek).
+  ///
+  /// `updatedAt` is a SERVER timestamp so all clients share one clock.
+  /// [originId] identifies the writing client session so it can ignore
+  /// its own echo.
   Future<void> updatePlaybackState({
     required String roomId,
     required bool isPlaying,
-    double? currentTime,
+    int? positionMs,
+    required String originId,
     String reason = 'user',
   }) async {
     final uid = AuthService.currentUid;
     final updates = <String, dynamic>{
       'isPlaying': isPlaying,
-      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      'updatedAt': ServerValue.timestamp,
       'updatedBy': uid,
+      'originId': originId,
       'reason': reason,
+      'seq': ServerValue.increment(1),
     };
-    if (currentTime != null) {
-      updates['currentTime'] = currentTime;
+    if (positionMs != null) {
+      updates['positionMs'] = positionMs < 0 ? 0 : positionMs;
     }
 
     await _roomsRef.child('$roomId/playbackState').update(updates);
 
     // Update member's lastSeen
     await _roomsRef.child('$roomId/members/$uid/lastSeen').set(
-      DateTime.now().millisecondsSinceEpoch,
+      ServerValue.timestamp,
     );
   }
 
+  /// Publish whether this member's player is buffering.
+  Future<void> setBuffering(String roomId, bool buffering) async {
+    final uid = AuthService.currentUid;
+    if (uid.isEmpty) return;
+    await _roomsRef.child('$roomId/members/$uid/buffering').set(buffering);
+  }
+
   /// Set up Firebase onDisconnect hooks.
-  /// When a user disconnects unexpectedly, this will:
-  /// 1. Set their isOnline to false
-  /// 2. Pause playback for the room
+  /// When a user disconnects unexpectedly, this will set their isOnline to
+  /// false and clear their buffering flag.
+  ///
+  /// NOTE: we intentionally no longer pause the room from onDisconnect: the
+  /// server cannot compute the correct `positionMs` at that moment, so the
+  /// pause would rewind everybody to a stale timestamp. Other members see the
+  /// disconnect overlay instead.
   Future<void> _setupDisconnectHooks(String roomId, String uid) async {
     final memberRef = _roomsRef.child('$roomId/members/$uid');
-    final playbackRef = _roomsRef.child('$roomId/playbackState');
 
-    // When connection drops, set member offline
     await memberRef.child('isOnline').onDisconnect().set(false);
+    await memberRef.child('buffering').onDisconnect().set(false);
     await memberRef.child('lastSeen').onDisconnect().set(
       ServerValue.timestamp,
     );
-
-    // Pause playback on disconnect
-    await playbackRef.onDisconnect().update({
-      'isPlaying': false,
-      'updatedBy': uid,
-      'updatedAt': ServerValue.timestamp,
-      'reason': 'disconnect',
-    });
   }
 
   /// Mark a member as online (used for reconnection).

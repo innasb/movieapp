@@ -6,6 +6,9 @@ enum CallType { voice, video }
 class CallState extends Equatable {
   final CallStatus status;
   final CallType callType;
+  final String? callId;
+  final String? callerUid;
+  final String? callerName;
   final bool isMuted;
   final bool isCameraOn;
   final Duration callDuration;
@@ -14,6 +17,9 @@ class CallState extends Equatable {
   const CallState({
     this.status = CallStatus.idle,
     this.callType = CallType.voice,
+    this.callId,
+    this.callerUid,
+    this.callerName,
     this.isMuted = false,
     this.isCameraOn = false,
     this.callDuration = Duration.zero,
@@ -23,6 +29,9 @@ class CallState extends Equatable {
   CallState copyWith({
     CallStatus? status,
     CallType? callType,
+    String? callId,
+    String? callerUid,
+    String? callerName,
     bool? isMuted,
     bool? isCameraOn,
     Duration? callDuration,
@@ -31,6 +40,9 @@ class CallState extends Equatable {
     return CallState(
       status: status ?? this.status,
       callType: callType ?? this.callType,
+      callId: callId ?? this.callId,
+      callerUid: callerUid ?? this.callerUid,
+      callerName: callerName ?? this.callerName,
       isMuted: isMuted ?? this.isMuted,
       isCameraOn: isCameraOn ?? this.isCameraOn,
       callDuration: callDuration ?? this.callDuration,
@@ -38,8 +50,21 @@ class CallState extends Equatable {
     );
   }
 
-  bool get isActive => status == CallStatus.connected || status == CallStatus.calling || status == CallStatus.ringing;
+  bool get isActive =>
+      status == CallStatus.connected ||
+      status == CallStatus.calling ||
+      status == CallStatus.ringing;
 
   @override
-  List<Object?> get props => [status, callType, isMuted, isCameraOn, callDuration, error];
+  List<Object?> get props => [
+        status,
+        callType,
+        callId,
+        callerUid,
+        callerName,
+        isMuted,
+        isCameraOn,
+        callDuration,
+        error,
+      ];
 }
