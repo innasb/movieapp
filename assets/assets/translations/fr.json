@@ -34,7 +34,7 @@
     "create_room_desc": "Démarrez une nouvelle salle et invitez un ami",
     "join_room": "Rejoindre une salle",
     "join_room_desc": "Entrez un code de salle pour rejoindre votre ami",
-    "create_and_share": "Créer et partager",
+    "create_and_share": "Créer ",
     "or": "OU",
     "enter_valid_code": "Veuillez entrer un code valide de 6 caractères",
     "watch_together_info": "Les deux écrans seront mis en pause si l'un s'arrête ou perd la connexion.",

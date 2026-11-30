@@ -34,7 +34,7 @@
     "create_room_desc": "Start a new room and invite a friend",
     "join_room": "Join Room",
     "join_room_desc": "Enter a room code to join your friend",
-    "create_and_share": "Create & Share",
+    "create_and_share": "Create ",
     "or": "OR",
     "enter_valid_code": "Please enter a valid 6-character code",
     "watch_together_info": "Both screens will be paused if one person stops or loses connection.",

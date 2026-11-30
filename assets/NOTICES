@@ -2184,6 +2184,7 @@ limitations under the License.
 --------------------------------------------------------------------------------
 cross_file
 go_router
+google_fonts
 listen
 path_provider_android
 path_provider_foundation
