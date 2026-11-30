@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/utils/auth_service.dart';
 import 'settings_state.dart';
 
 class SettingsCubit extends Cubit<SettingsState> {
@@ -14,12 +15,18 @@ class SettingsCubit extends Cubit<SettingsState> {
     final isDarkMode = _prefs.getBool('isDarkMode') ?? true;
     final languageCode = _prefs.getString('languageCode') ?? 'en';
     final notifications = _prefs.getBool('notificationsEnabled') ?? true;
+    final username = _prefs.getString('watch_display_name') ?? '';
+
+    if (username.isNotEmpty) {
+      AuthService.setCachedDisplayName(username);
+    }
 
     emit(
       state.copyWith(
         themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
         locale: Locale(languageCode),
         notificationsEnabled: notifications,
+        username: username,
       ),
     );
   }
@@ -37,5 +44,12 @@ class SettingsCubit extends Cubit<SettingsState> {
   Future<void> updateNotifications(bool enabled) async {
     await _prefs.setBool('notificationsEnabled', enabled);
     emit(state.copyWith(notificationsEnabled: enabled));
+  }
+
+  Future<void> updateUsername(String username) async {
+    final trimmed = username.trim();
+    if (trimmed.isEmpty) return;
+    await AuthService.updateDisplayName(trimmed);
+    emit(state.copyWith(username: trimmed));
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../../core/utils/auth_service.dart';
 import '../cubits/settings_cubit.dart';
 import '../cubits/settings_state.dart';
 
@@ -80,6 +81,19 @@ class SettingsPage extends StatelessWidget {
               _buildSectionHeader(context, 'account'.tr()),
               _buildSettingsTile(
                 context,
+                title: 'username'.tr(),
+                subtitle: state.username.isNotEmpty
+                    ? state.username
+                    : AuthService.displayName,
+                onTap: () => _showUsernameDialog(
+                  context,
+                  state.username.isNotEmpty
+                      ? state.username
+                      : AuthService.displayName,
+                ),
+              ),
+              _buildSettingsTile(
+                context,
                 icon: Icons.person,
                 title: 'edit_profile'.tr(),
               ),
@@ -153,11 +167,31 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
+  Future<void> _showUsernameDialog(
+    BuildContext context,
+    String currentUsername,
+  ) async {
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (_) => _UsernameDialog(initialUsername: currentUsername),
+    );
+    if (saved != null && context.mounted) {
+      await context.read<SettingsCubit>().updateUsername(saved);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('username_updated'.tr())),
+        );
+      }
+    }
+  }
+
   Widget _buildSettingsTile(
     BuildContext context, {
-    required IconData icon,
+    IconData? icon,
     required String title,
+    String? subtitle,
     Widget? trailing,
+    VoidCallback? onTap,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
@@ -175,23 +209,107 @@ class SettingsPage extends StatelessWidget {
                 ),
               ],
       ),
-      child: ListTile(
-        leading: Icon(icon, color: isDark ? Colors.white70 : Colors.black54),
-        title: Text(
-          title,
-          style: TextStyle(
-            color: isDark ? Colors.white : Colors.black87,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        trailing:
-            trailing ??
-            Icon(
-              Icons.chevron_right,
-              color: isDark ? Colors.white54 : Colors.black38,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          onTap: onTap,
+          leading: icon != null
+              ? Icon(icon, color: isDark ? Colors.white70 : Colors.black54)
+              : const SizedBox(width: 24),
+          title: Text(
+            title,
+            style: TextStyle(
+              color: isDark ? Colors.white : Colors.black87,
+              fontWeight: FontWeight.w500,
             ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          subtitle: subtitle != null
+              ? Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: isDark ? Colors.white60 : Colors.black54,
+                    fontSize: 13,
+                  ),
+                )
+              : null,
+          trailing:
+              trailing ??
+              Icon(
+                Icons.chevron_right,
+                color: isDark ? Colors.white54 : Colors.black38,
+              ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
       ),
+    );
+  }
+}
+
+class _UsernameDialog extends StatefulWidget {
+  final String initialUsername;
+
+  const _UsernameDialog({required this.initialUsername});
+
+  @override
+  State<_UsernameDialog> createState() => _UsernameDialogState();
+}
+
+class _UsernameDialogState extends State<_UsernameDialog> {
+  late final TextEditingController _controller;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialUsername);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final trimmed = _controller.text.trim();
+    if (trimmed.isEmpty) {
+      setState(() => _errorText = 'username_empty_error'.tr());
+      return;
+    }
+    Navigator.of(context).pop(trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('username'.tr()),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 24,
+        textInputAction: TextInputAction.done,
+        decoration: InputDecoration(
+          hintText: 'enter_username'.tr(),
+          errorText: _errorText,
+        ),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('cancel'.tr()),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFE50914),
+            foregroundColor: Colors.white,
+          ),
+          onPressed: _submit,
+          child: Text('save'.tr()),
+        ),
+      ],
     );
   }
 }

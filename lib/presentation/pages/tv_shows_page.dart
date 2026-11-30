@@ -6,6 +6,7 @@ import '../cubits/tv_shows_cubit.dart';
 import '../cubits/tv_shows_state.dart';
 import '../widgets/tv_show_card.dart';
 import '../widgets/error_display.dart';
+import '../widgets/shimmer_loading.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/services/search_history_service.dart';
 
@@ -165,9 +166,7 @@ class _TvShowsViewState extends State<_TvShowsView> {
       body: BlocBuilder<TvShowsCubit, TvShowsState>(
         builder: (context, state) {
           if (state is TvShowsLoading) {
-            return const Center(
-              child: CircularProgressIndicator(color: Color(0xFFE50914)),
-            );
+            return const HomeShimmerLoading(showChips: false);
           } else if (state is TvShowsLoaded) {
             return RefreshIndicator(
               color: const Color(0xFFE50914),

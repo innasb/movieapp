@@ -103,7 +103,8 @@ class WebRTCSignaling {
       });
     } else {
       debugPrint(
-          '[CALL] Warning: No TURN_URL configured in .env. Calls behind strict NATs may fail.');
+        '[CALL] Warning: No TURN_URL configured in .env. Calls behind strict NATs may fail.',
+      );
     }
 
     return {'iceServers': servers};
@@ -175,9 +176,11 @@ class WebRTCSignaling {
     for (final track in _localStream!.getAudioTracks()) {
       track.enabled = audio;
     }
-    await setSpeakerphone(true);
-    debugPrint('[CALL] local stream acquired (audio=$audio, video=$video, '
-        'audioTracks=${_localStream!.getAudioTracks().length})');
+    await routeAudioAutomatically();
+    debugPrint(
+      '[CALL] local stream acquired (audio=$audio, video=$video, '
+      'audioTracks=${_localStream!.getAudioTracks().length})',
+    );
     return _localStream!;
   }
 
@@ -198,8 +201,10 @@ class WebRTCSignaling {
     }
 
     _peerConnection!.onTrack = (RTCTrackEvent event) async {
-      debugPrint('[CALL] onTrack fired (kind=${event.track.kind}, '
-          'streams=${event.streams.length})');
+      debugPrint(
+        '[CALL] onTrack fired (kind=${event.track.kind}, '
+        'streams=${event.streams.length})',
+      );
       event.track.enabled = true;
       if (event.streams.isNotEmpty) {
         _remoteStream = event.streams[0];
@@ -253,7 +258,8 @@ class WebRTCSignaling {
     if (_peerConnection == null || !_remoteDescriptionSet) return;
     if (_pendingRemoteCandidates.isNotEmpty) {
       debugPrint(
-          '[CALL] flushing ${_pendingRemoteCandidates.length} queued ICE candidates');
+        '[CALL] flushing ${_pendingRemoteCandidates.length} queued ICE candidates',
+      );
     }
     for (final c in _pendingRemoteCandidates) {
       try {
@@ -277,10 +283,7 @@ class WebRTCSignaling {
     if (_peerConnection == null || _activeCallId != callId) return;
 
     final offer = await _peerConnection!.createOffer(<String, dynamic>{
-      'mandatory': {
-        'OfferToReceiveAudio': true,
-        'OfferToReceiveVideo': true,
-      },
+      'mandatory': {'OfferToReceiveAudio': true, 'OfferToReceiveVideo': true},
     });
     if (_peerConnection == null || _activeCallId != callId) return;
     await _peerConnection!.setLocalDescription(offer);
@@ -380,8 +383,9 @@ class WebRTCSignaling {
       final senderUid = event.snapshot.key;
       if (senderUid == null || senderUid == localUid) return;
 
-      final candidateSub =
-          candidatesRef.child(senderUid).onChildAdded.listen((candidateEvent) {
+      final candidateSub = candidatesRef.child(senderUid).onChildAdded.listen((
+        candidateEvent,
+      ) {
         final val = candidateEvent.snapshot.value;
         if (val == null || val is! Map) return;
         final data = Map<dynamic, dynamic>.from(val);
@@ -424,11 +428,51 @@ class WebRTCSignaling {
     }
   }
 
+  bool _isSpeakerOn = true;
+  bool get isSpeakerOn => _isSpeakerOn;
+
+  /// Automatically route call audio to connected Bluetooth/wired headphones if
+  /// present; otherwise default to speakerphone on mobile.
+  Future<bool> routeAudioAutomatically() async {
+    if (kIsWeb) return true;
+    try {
+      await Helper.setSpeakerphoneOnButPreferBluetooth();
+      // Re-apply shortly after AudioSwitch finishes activating on Android.
+      Future.delayed(const Duration(milliseconds: 500), () async {
+        try {
+          await Helper.setSpeakerphoneOnButPreferBluetooth();
+        } catch (_) {}
+      });
+      final devices = await navigator.mediaDevices.enumerateDevices();
+      final hasHeadset = devices.any((d) {
+        if (d.kind != 'audiooutput') return false;
+        final id = d.deviceId.toLowerCase();
+        final label = d.label.toLowerCase();
+        return id.contains('bluetooth') ||
+            id.contains('headset') ||
+            id.contains('wired') ||
+            id.contains('usb') ||
+            label.contains('bluetooth') ||
+            label.contains('headset') ||
+            label.contains('headphone') ||
+            label.contains('wired') ||
+            label.contains('earphone');
+      });
+      _isSpeakerOn = !hasHeadset;
+      debugPrint('[CALL] routeAudioAutomatically: hasHeadset=$hasHeadset');
+      return _isSpeakerOn;
+    } catch (e) {
+      debugPrint('[CALL] routeAudioAutomatically error: $e');
+      return _isSpeakerOn;
+    }
+  }
+
   /// Route audio to speakerphone or earpiece on mobile platforms.
   Future<void> setSpeakerphone(bool enabled) async {
     if (kIsWeb) return;
     try {
       await Helper.setSpeakerphoneOn(enabled);
+      _isSpeakerOn = enabled;
       debugPrint('[CALL] speakerphone=$enabled');
     } catch (e) {
       debugPrint('[CALL] setSpeakerphoneOn error: $e');
@@ -437,7 +481,9 @@ class WebRTCSignaling {
 
   /// Close peer connection, stop all tracks, and cancel active call listeners.
   Future<void> closePeer({bool clearSignaling = false}) async {
-    debugPrint('[CALL] cleaning up peer connection & tracks (clear=$clearSignaling)');
+    debugPrint(
+      '[CALL] cleaning up peer connection & tracks (clear=$clearSignaling)',
+    );
     _activeCallId = null;
     for (final sub in _callSubscriptions) {
       await sub.cancel();

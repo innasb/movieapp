@@ -17,6 +17,7 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
   StreamSubscription? _roomSubscription;
   StreamSubscription? _connectionSubscription;
   String? _currentRoomId;
+  bool _ignorePartnerDisconnect = false;
 
   /// Unique id of THIS client session (tab). Written as `originId` with every
   /// playback update so we can recognise and ignore our own echoes.
@@ -104,12 +105,23 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
         if (isClosed) return;
         final uid = AuthService.currentUid;
 
-        // Check if any member is disconnected
+        // Check if any member is disconnected, and whether any other member
+        // is still online. Only show "Continue watching alone" when NO other
+        // member remains online.
         final disconnectedMembers = room.members.values
             .where((m) => !m.isOnline && m.uid != uid)
             .toList();
+        final otherOnlineMembers = room.members.values
+            .where((m) => m.isOnline && m.uid != uid)
+            .toList();
 
-        final partnerDisconnected = disconnectedMembers.isNotEmpty;
+        if (disconnectedMembers.isEmpty || otherOnlineMembers.isNotEmpty) {
+          _ignorePartnerDisconnect = false;
+        }
+
+        final partnerDisconnected = disconnectedMembers.isNotEmpty &&
+            otherOnlineMembers.isEmpty &&
+            !_ignorePartnerDisconnect;
         String? disconnectMsg;
         if (partnerDisconnected) {
           final names = disconnectedMembers.map((m) => m.displayName).join(', ');
@@ -238,6 +250,15 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
     _connectionSubscription?.cancel();
     _currentRoomId = null;
     emit(const WatchRoomClosed(reason: 'You left the room.'));
+  }
+
+  /// Dismiss the partner-disconnected overlay and continue watching alone.
+  void continueWatchingAlone() {
+    _ignorePartnerDisconnect = true;
+    final current = state;
+    if (current is WatchRoomActive) {
+      emit(current.copyWith(partnerDisconnected: false));
+    }
   }
 
   /// Reconnect to the room (mark as online again).

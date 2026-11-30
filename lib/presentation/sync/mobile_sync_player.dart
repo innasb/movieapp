@@ -13,7 +13,8 @@ import 'sync_player.dart';
 /// `<video>` element found in the page (or inside same-origin child iframes).
 class MobileSyncPlayer implements SyncPlayer {
   final WebViewController controller;
-  final String Function({required int startAtMs, required bool autoplay}) buildUrl;
+  final String Function({required int startAtMs, required bool autoplay})
+  buildUrl;
 
   final _eventsCtrl = StreamController<PlayerEvent>.broadcast();
   Timer? _pollTimer;
@@ -22,10 +23,7 @@ class MobileSyncPlayer implements SyncPlayer {
   int _lastPositionMs = -1;
   bool _disposed = false;
 
-  MobileSyncPlayer({
-    required this.controller,
-    required this.buildUrl,
-  }) {
+  MobileSyncPlayer({required this.controller, required this.buildUrl}) {
     _startPolling();
   }
 
@@ -66,7 +64,11 @@ class MobileSyncPlayer implements SyncPlayer {
       var vids = doc.querySelectorAll('video');
       for (var i = 0; i < vids.length; i++) {
         try {
-          ${action == 'play' ? "vids[i].play();" : action == 'pause' ? "vids[i].pause();" : ""}
+          ${action == 'play'
+        ? "vids[i].play();"
+        : action == 'pause'
+        ? "vids[i].pause();"
+        : ""}
           ${action == 'seek' && timeSec != null ? "vids[i].currentTime = $timeSec;" : ""}
         } catch(e) {}
       }
@@ -130,11 +132,9 @@ class MobileSyncPlayer implements SyncPlayer {
       // Emit play/pause transitions
       if (paused != _lastPaused) {
         _lastPaused = paused;
-        _eventsCtrl.add(PlayerEvent(
-          paused ? 'pause' : 'play',
-          posMs,
-          durationMs: durMs,
-        ));
+        _eventsCtrl.add(
+          PlayerEvent(paused ? 'pause' : 'play', posMs, durationMs: durMs),
+        );
       }
 
       // Detect seeks: >2s jump since last poll (works whether playing or paused)
@@ -210,7 +210,10 @@ class MobileSyncPlayer implements SyncPlayer {
   void load({required int startAtMs, required bool autoplay}) {
     if (_disposed) return;
     final url = buildUrl(startAtMs: startAtMs, autoplay: autoplay);
-    debugPrint('[SYNC-MOBILE] load url=$url startAt=${startAtMs}ms autoplay=$autoplay');
+    debugPrint(
+      '[SYNC-MOBILE] load url=$url startAt=${startAtMs}ms autoplay=$autoplay',
+    );
+
     controller.loadRequest(Uri.parse(url));
     _lastPositionMs = startAtMs;
     _lastPaused = !autoplay;

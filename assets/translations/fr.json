@@ -25,9 +25,9 @@
     "episodes": "Épisodes",
     "search_tv_shows": "Rechercher des séries TV...",
     "no_tv_shows_found": "Aucune série TV trouvée",
-    "anime": "Anime",
-    "search_anime": "Rechercher des anime...",
-    "no_anime_found": "Aucun anime trouvé",
+    "rooms": "Salles",
+    "room_code": "Code de la salle",
+    "enter_room_code_hint": "Entrez le code à 6 caractères",
     "watch_together": "Regarder ensemble",
     "watch_together_desc": "Regardez avec un ami en parfaite synchronisation. Créez une salle ou rejoignez-en une !",
     "create_room": "Créer une salle",
@@ -41,5 +41,10 @@
     "leave_room": "Quitter la salle",
     "leave_room_confirm": "Êtes-vous sûr de vouloir quitter cette salle ?",
     "cancel": "Annuler",
-    "leave": "Quitter"
+    "leave": "Quitter",
+    "username": "Nom d'utilisateur",
+    "enter_username": "Entrez votre nom d'utilisateur",
+    "save": "Enregistrer",
+    "username_updated": "Nom d'utilisateur mis à jour",
+    "username_empty_error": "Le nom d'utilisateur ne peut pas être vide"
 }

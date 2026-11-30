@@ -8,7 +8,7 @@ class WatchRoom extends Equatable {
   final Map<String, RoomMember> members;
   final PlaybackState playbackState;
   final int contentId;
-  final String contentType; // 'movie' | 'tv' | 'anime'
+  final String contentType; // 'movie' | 'tv'
   final int? season;
   final int? episode;
   final String? subOrDub;

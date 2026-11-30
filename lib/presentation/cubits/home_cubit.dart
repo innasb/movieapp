@@ -8,6 +8,7 @@ import '../../domain/usecases/get_categories.dart';
 import '../../domain/usecases/get_movies_by_category.dart';
 import '../../domain/usecases/search_movies.dart';
 import '../../domain/entities/category.dart';
+import '../../domain/entities/movie.dart';
 import 'home_state.dart';
 
 class HomeCubit extends Cubit<HomeState> {
@@ -20,6 +21,8 @@ class HomeCubit extends Cubit<HomeState> {
   final Talker talker;
 
   Timer? _debounce;
+  final Map<int, ({List<Movie> movies, int currentPage, int totalPages})>
+      _categoryCache = {};
 
   HomeCubit({
     required this.getRecentMovies,
@@ -39,6 +42,7 @@ class HomeCubit extends Cubit<HomeState> {
 
   Future<void> loadHomeData() async {
     emit(HomeLoading());
+    _categoryCache.clear();
     try {
       final recentResult = await getRecentMovies.execute();
       final trendingResult = await getTrendingMovies.execute();
@@ -50,6 +54,12 @@ class HomeCubit extends Cubit<HomeState> {
         const Category(id: 0, name: 'All Movies'),
         ...categories,
       ];
+
+      _categoryCache[0] = (
+        movies: recentResult.movies,
+        currentPage: 1,
+        totalPages: recentResult.totalPages,
+      );
 
       emit(
         HomeLoaded(
@@ -71,31 +81,52 @@ class HomeCubit extends Cubit<HomeState> {
 
   Future<void> loadMoviesByCategory(int categoryId) async {
     final currentState = state;
-    if (currentState is HomeLoaded) {
-      emit(HomeLoading());
-      try {
-        final result = categoryId == 0
-            ? await getRecentMovies.execute()
-            : await getMoviesByCategory.execute(categoryId);
+    if (currentState is! HomeLoaded) return;
 
-        emit(
-          HomeLoaded(
-            recentMovies: currentState.recentMovies,
-            trendingMovies: currentState.trendingMovies,
-            topRatedMovies: currentState.topRatedMovies,
-            movies: result.movies,
-            categories: currentState.categories,
-            selectedCategoryId: categoryId,
-            currentPage: 1,
-            totalPages: result.totalPages,
-            searchQuery: '',
-            isSearchMode: false,
-          ),
-        );
-      } catch (e, st) {
-        talker.handle(e, st, 'Failed to load movies for category $categoryId');
-        emit(HomeError(e.toString()));
-      }
+    final cached = _categoryCache[categoryId];
+    if (cached != null) {
+      emit(
+        currentState.copyWith(
+          movies: cached.movies,
+          selectedCategoryId: categoryId,
+          currentPage: cached.currentPage,
+          totalPages: cached.totalPages,
+          searchQuery: '',
+          isSearchMode: false,
+        ),
+      );
+      return;
+    }
+
+    emit(HomeLoading());
+    try {
+      final result = categoryId == 0
+          ? await getRecentMovies.execute()
+          : await getMoviesByCategory.execute(categoryId);
+
+      _categoryCache[categoryId] = (
+        movies: result.movies,
+        currentPage: 1,
+        totalPages: result.totalPages,
+      );
+
+      emit(
+        HomeLoaded(
+          recentMovies: currentState.recentMovies,
+          trendingMovies: currentState.trendingMovies,
+          topRatedMovies: currentState.topRatedMovies,
+          movies: result.movies,
+          categories: currentState.categories,
+          selectedCategoryId: categoryId,
+          currentPage: 1,
+          totalPages: result.totalPages,
+          searchQuery: '',
+          isSearchMode: false,
+        ),
+      );
+    } catch (e, st) {
+      talker.handle(e, st, 'Failed to load movies for category $categoryId');
+      emit(HomeError(e.toString()));
     }
   }
 
@@ -165,9 +196,18 @@ class HomeCubit extends Cubit<HomeState> {
               page: nextPage,
             );
 
+      final updatedMovies = [...currentState.movies, ...result.movies];
+      if (!currentState.isSearchMode) {
+        _categoryCache[currentState.selectedCategoryId] = (
+          movies: updatedMovies,
+          currentPage: nextPage,
+          totalPages: result.totalPages,
+        );
+      }
+
       emit(
         currentState.copyWith(
-          movies: [...currentState.movies, ...result.movies],
+          movies: updatedMovies,
           currentPage: nextPage,
           totalPages: result.totalPages,
           isLoadingMore: false,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../domain/entities/tv_show.dart';
+import 'shimmer_loading.dart';
 
 class TvShowCard extends StatelessWidget {
   final TvShow tvShow;
@@ -36,15 +37,8 @@ class TvShowCard extends StatelessWidget {
                     child: CachedNetworkImage(
                       imageUrl: tvShow.posterPath,
                       fit: BoxFit.cover,
-                      placeholder: (context, url) => Container(
-                        color: Colors.grey[900],
-                        child: const Center(
-                          child: CircularProgressIndicator(
-                            color: Color(0xFFE50914),
-                            strokeWidth: 2,
-                          ),
-                        ),
-                      ),
+                      placeholder: (context, url) =>
+                          const ShimmerBox(borderRadius: 16),
                       errorWidget: (context, url, error) => Container(
                         color: Colors.grey[900],
                         child: const Icon(Icons.error, color: Colors.white54),

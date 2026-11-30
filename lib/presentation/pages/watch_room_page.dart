@@ -222,22 +222,10 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
   String _buildVideoUrl(WatchRoomActive state) {
     final room = state.room;
-    if (kIsWeb) {
-      if (room.contentType == 'anime') {
-        return '${Config.vidlinkBaseUrl}/anime/${room.contentId}/${room.episode ?? 1}/${room.subOrDub ?? "sub"}?primaryColor=E50914&autoplay=true&fallback=true';
-      } else if (room.contentType == 'movie') {
-        return '${Config.vidlinkBaseUrl}/movie/${room.contentId}?primaryColor=E50914&autoplay=true';
-      } else {
-        return '${Config.vidlinkBaseUrl}/tv/${room.contentId}/${room.season ?? 1}/${room.episode ?? 1}?primaryColor=E50914&autoplay=true&nextbutton=true';
-      }
+    if (room.contentType == 'movie') {
+      return '${Config.vidlinkBaseUrl}/movie/${room.contentId}?primaryColor=E50914&autoplay=true';
     } else {
-      if (room.contentType == 'anime') {
-        return '${Config.vidlinkBaseUrl}/anime/${room.contentId}/${room.episode ?? 1}/${room.subOrDub ?? "sub"}?primaryColor=E50914&autoplay=true&fallback=true';
-      } else if (room.contentType == 'movie') {
-        return '${Config.vidlinkBaseUrl}/movie/${room.contentId}?primaryColor=E50914&autoplay=true';
-      } else {
-        return '${Config.vidlinkBaseUrl}/tv/${room.contentId}/${room.season ?? 1}/${room.episode ?? 1}?primaryColor=E50914&autoplay=true&nextbutton=true';
-      }
+      return '${Config.vidlinkBaseUrl}/tv/${room.contentId}/${room.season ?? 1}/${room.episode ?? 1}?primaryColor=E50914&autoplay=true&nextbutton=true';
     }
   }
 
@@ -283,24 +271,6 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
         );
       },
       onBufferingChanged: (buffering) => roomCubit.setBuffering(buffering),
-      onRemoteApplied: ({
-        required bool isPlaying,
-        required int positionMs,
-        required String updatedByUid,
-        required String reason,
-      }) {
-        if (!mounted) return;
-        final activeState = roomCubit.state;
-        String triggerName = 'Someone';
-        if (activeState is WatchRoomActive) {
-          triggerName =
-              activeState.room.members[updatedByUid]?.displayName ?? 'Someone';
-        }
-        final action = reason == 'seek'
-            ? '⏩ Seek (${_formatMs(positionMs)})'
-            : (isPlaying ? '▶ Play' : '⏸ Pause');
-        _showSyncToast(triggerName, action, isPlaying);
-      },
     );
 
     _reconnectSub?.cancel();
@@ -311,41 +281,6 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
     // Apply the initial fetched room state before the player starts.
     _syncEngine!.onRoomState(state.room.playbackState);
-  }
-
-  String _formatMs(int ms) {
-    final totalSec = (ms / 1000).round();
-    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
-    final s = (totalSec % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
-  void _showSyncToast(String triggerName, String action, bool isPlaying) {
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isPlaying ? Icons.play_arrow_rounded : Icons.pause_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '$triggerName synced $action',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        backgroundColor: const Color(0xFFE50914),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-      ),
-    );
   }
 
   /// Called when the sync state changes from Firebase (another user triggered it).
@@ -528,10 +463,13 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
                     // Disconnect overlay
                     if (state.partnerDisconnected)
-                      PointerInterceptor(
-                        child: DisconnectOverlay(
-                          message: state.disconnectMessage ?? 'Partner disconnected...',
-                          onContinueAlone: () => ctx.read<WatchRoomCubit>().reconnect(),
+                      Positioned.fill(
+                        child: PointerInterceptor(
+                          child: DisconnectOverlay(
+                            message: state.disconnectMessage ?? 'Partner disconnected...',
+                            onContinueAlone: () =>
+                                ctx.read<WatchRoomCubit>().continueWatchingAlone(),
+                          ),
                         ),
                       ),
 
@@ -627,7 +565,6 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
   Widget _buildBottomBar(BuildContext ctx, WatchRoomActive state, bool isDark) {
     final room = state.room;
     final onlineCount = room.onlineCount;
-    final isPlaying = room.playbackState.isPlaying;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -657,39 +594,6 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
           ]),
         ),
         const Spacer(),
-
-        // ── Sync Play/Pause button ──
-        InkWell(
-          onTap: () => _onLocalSyncTap(ctx, state),
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE50914).withOpacity(0.15),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFE50914).withOpacity(0.5)),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(
-                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                color: const Color(0xFFE50914),
-                size: 20,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                isPlaying ? 'Pause' : 'Play',
-                style: const TextStyle(
-                  color: Color(0xFFE50914),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: 2),
-              const Icon(Icons.sync, color: Color(0xFFE50914), size: 14),
-            ]),
-          ),
-        ),
-        const SizedBox(width: 8),
 
         // Chat button
         _barButton(Icons.chat_bubble_outline, 'Chat', () {

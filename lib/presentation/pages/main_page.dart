@@ -54,9 +54,9 @@ class MainPage extends StatelessWidget {
               label: 'tv_shows'.tr(),
             ),
             BottomNavigationBarItem(
-              icon: const Icon(Icons.animation_outlined),
-              activeIcon: const Icon(Icons.animation),
-              label: 'anime'.tr(),
+              icon: const Icon(Icons.people_alt_rounded),
+              activeIcon: const Icon(Icons.people_alt_rounded),
+              label: 'rooms'.tr(),
             ),
             BottomNavigationBarItem(
               icon: const Icon(Icons.settings_outlined),

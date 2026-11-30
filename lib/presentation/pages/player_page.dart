@@ -7,13 +7,10 @@ import '../../core/utils/config.dart';
 import '../widgets/web_player.dart';
 
 class PlayerPage extends StatefulWidget {
-  final int id; // TMDB ID or MAL ID
+  final int id; // TMDB ID
   final bool isMovie;
   final int? season;
   final int? episode;
-  final bool isAnime;
-  final int? episodeNumber; // Anime episode number
-  final String subOrDub; // 'sub' or 'dub'
 
   const PlayerPage({
     super.key, 
@@ -21,9 +18,6 @@ class PlayerPage extends StatefulWidget {
     this.isMovie = true,
     this.season,
     this.episode,
-    this.isAnime = false,
-    this.episodeNumber,
-    this.subOrDub = 'sub',
   });
 
   @override
@@ -111,22 +105,10 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
 
-    if (kIsWeb) {
-      if (widget.isAnime) {
-        _videoUrl = '${Config.vidlinkBaseUrl}/anime/${widget.id}/${widget.episodeNumber}/${widget.subOrDub}?primaryColor=E50914&autoplay=true&fallback=true';
-      } else if (widget.isMovie) {
-        _videoUrl = '${Config.vidlinkBaseUrl}/movie/${widget.id}?primaryColor=E50914&autoplay=true';
-      } else {
-        _videoUrl = '${Config.vidlinkBaseUrl}/tv/${widget.id}/${widget.season}/${widget.episode}?primaryColor=E50914&autoplay=true&nextbutton=true';
-      }
+    if (widget.isMovie) {
+      _videoUrl = '${Config.vidlinkBaseUrl}/movie/${widget.id}?primaryColor=E50914&autoplay=true';
     } else {
-      if (widget.isAnime) {
-        _videoUrl = '${Config.vidlinkBaseUrl}/anime/${widget.id}/${widget.episodeNumber}/${widget.subOrDub}?primaryColor=E50914&autoplay=true&fallback=true';
-      } else if (widget.isMovie) {
-        _videoUrl = '${Config.vidlinkBaseUrl}/movie/${widget.id}?primaryColor=E50914&autoplay=true';
-      } else {
-        _videoUrl = '${Config.vidlinkBaseUrl}/tv/${widget.id}/${widget.season}/${widget.episode}?primaryColor=E50914&autoplay=true&nextbutton=true';
-      }
+      _videoUrl = '${Config.vidlinkBaseUrl}/tv/${widget.id}/${widget.season}/${widget.episode}?primaryColor=E50914&autoplay=true&nextbutton=true';
     }
 
     late final PlatformWebViewControllerCreationParams params;

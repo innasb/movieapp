@@ -71,9 +71,11 @@ class CallCubit extends Cubit<CallState> {
   void _attachPeerListeners(WebRTCSignaling sig) {
     _remoteStreamSub?.cancel();
     _remoteStreamSub = sig.onRemoteStream.listen((stream) async {
-      debugPrint('[CALL] remote stream attached '
-          '(audioTracks=${stream.getAudioTracks().length}, '
-          'videoTracks=${stream.getVideoTracks().length})');
+      debugPrint(
+        '[CALL] remote stream attached '
+        '(audioTracks=${stream.getAudioTracks().length}, '
+        'videoTracks=${stream.getVideoTracks().length})',
+      );
       await _renderersReady;
       remoteRenderer.srcObject = stream;
     });
@@ -82,9 +84,11 @@ class CallCubit extends Cubit<CallState> {
     _connStateSub = sig.onConnectionState.listen((rtcState) {
       if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
         _onPeerConnected();
-      } else if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+      } else if (rtcState ==
+          RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
         _onPeerFailed();
-      } else if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+      } else if (rtcState ==
+          RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
         if (state.isActive) {
           endCall();
         }
@@ -96,7 +100,8 @@ class CallCubit extends Cubit<CallState> {
       if (iceState == RTCIceConnectionState.RTCIceConnectionStateConnected ||
           iceState == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
         _onPeerConnected();
-      } else if (iceState == RTCIceConnectionState.RTCIceConnectionStateFailed) {
+      } else if (iceState ==
+          RTCIceConnectionState.RTCIceConnectionStateFailed) {
         _onPeerFailed();
       }
     });
@@ -129,9 +134,11 @@ class CallCubit extends Cubit<CallState> {
     if (invite == null) return;
 
     final myUid = AuthService.currentUid;
-    debugPrint('[CALL] <- invite snapshot callId=${invite.callId} '
-        'status=${invite.status} from=${invite.fromUid} (me=$myUid) '
-        'localStatus=${state.status}');
+    debugPrint(
+      '[CALL] <- invite snapshot callId=${invite.callId} '
+      'status=${invite.status} from=${invite.fromUid} (me=$myUid) '
+      'localStatus=${state.status}',
+    );
 
     // Ignore stale invites older than 60s
     if (invite.createdAtMs > 0) {
@@ -147,17 +154,18 @@ class CallCubit extends Cubit<CallState> {
         invite.fromUid.isNotEmpty &&
         invite.fromUid != myUid &&
         (state.status == CallStatus.idle || state.status == CallStatus.ended)) {
-      final type =
-          invite.callType == 'video' ? CallType.video : CallType.voice;
+      final type = invite.callType == 'video' ? CallType.video : CallType.voice;
       _isCaller = false;
-      emit(CallState(
-        status: CallStatus.ringing,
-        callType: type,
-        callId: invite.callId,
-        callerUid: invite.fromUid,
-        callerName: invite.fromName,
-        isCameraOn: type == CallType.video,
-      ));
+      emit(
+        CallState(
+          status: CallStatus.ringing,
+          callType: type,
+          callId: invite.callId,
+          callerUid: invite.fromUid,
+          callerName: invite.fromName,
+          isCameraOn: type == CallType.video,
+        ),
+      );
       startRingtone();
       showIncomingCallWebNotification(
         callerName: invite.fromName,
@@ -171,7 +179,9 @@ class CallCubit extends Cubit<CallState> {
     // Only react to terminal/accept transitions for the call we are currently in
     if (state.callId != null && invite.callId != state.callId) return;
 
-    if (invite.status == 'accepted' && _isCaller && state.status == CallStatus.calling) {
+    if (invite.status == 'accepted' &&
+        _isCaller &&
+        state.status == CallStatus.calling) {
       debugPrint('[CALL] <- call-accept received');
       _noAnswerTimer?.cancel();
       emit(state.copyWith(status: CallStatus.connecting));
@@ -179,9 +189,13 @@ class CallCubit extends Cubit<CallState> {
       return;
     }
 
-    if (invite.status == 'rejected' && _isCaller && state.status == CallStatus.calling) {
+    if (invite.status == 'rejected' &&
+        _isCaller &&
+        state.status == CallStatus.calling) {
       debugPrint('[CALL] <- call-reject received');
-      _cleanupToEnded(error: '${invite.fromName.isNotEmpty ? "Call" : "Call"} declined.');
+      _cleanupToEnded(
+        error: '${invite.fromName.isNotEmpty ? "Call" : "Call"} declined.',
+      );
       return;
     }
 
@@ -210,19 +224,23 @@ class CallCubit extends Cubit<CallState> {
     _isCaller = true;
 
     debugPrint('[CALL] starting ${type.name} call callId=$callId');
-    emit(CallState(
-      status: CallStatus.calling,
-      callType: type,
-      callId: callId,
-      isCameraOn: type == CallType.video,
-    ));
+    emit(
+      CallState(
+        status: CallStatus.calling,
+        callType: type,
+        callId: callId,
+        isCameraOn: type == CallType.video,
+      ),
+    );
 
     try {
       if (!await _ensurePermissions(type)) {
-        emit(const CallState(
-          status: CallStatus.ended,
-          error: 'Microphone or Camera permission denied.',
-        ));
+        emit(
+          const CallState(
+            status: CallStatus.ended,
+            error: 'Microphone or Camera permission denied.',
+          ),
+        );
         _resetToIdleSoon();
         return;
       }
@@ -233,6 +251,9 @@ class CallCubit extends Cubit<CallState> {
         video: type == CallType.video,
       );
       localRenderer.srcObject = localStream;
+      if (!isClosed) {
+        emit(state.copyWith(isSpeakerOn: _signaling!.isSpeakerOn));
+      }
 
       // Create offer first (clears stale signaling and writes offer) before
       // ringing the callee, so the offer is ready immediately on accept.
@@ -278,6 +299,9 @@ class CallCubit extends Cubit<CallState> {
         video: type == CallType.video,
       );
       localRenderer.srcObject = localStream;
+      if (!isClosed) {
+        emit(state.copyWith(isSpeakerOn: _signaling!.isSpeakerOn));
+      }
 
       await _signaling!.sendCallEvent(
         eventType: 'call-accept',
@@ -325,7 +349,9 @@ class CallCubit extends Cubit<CallState> {
 
     final callId = state.callId;
     final wasCalling = state.status == CallStatus.calling;
-    debugPrint('[CALL] endCall callId=$callId wasCalling=$wasCalling error=$error');
+    debugPrint(
+      '[CALL] endCall callId=$callId wasCalling=$wasCalling error=$error',
+    );
 
     _noAnswerTimer?.cancel();
     _connectingTimer?.cancel();
@@ -359,7 +385,11 @@ class CallCubit extends Cubit<CallState> {
 
   Future<bool> _ensurePermissions(CallType type) async {
     if (kIsWeb) return true;
-    final statuses = await [Permission.camera, Permission.microphone].request();
+    final statuses = await [
+      Permission.camera,
+      Permission.microphone,
+      Permission.bluetoothConnect,
+    ].request();
     return statuses[Permission.microphone] == PermissionStatus.granted &&
         (type != CallType.video ||
             statuses[Permission.camera] == PermissionStatus.granted);
@@ -370,7 +400,8 @@ class CallCubit extends Cubit<CallState> {
     _noAnswerTimer = Timer(noAnswerTimeout, () async {
       if (isClosed) return;
       if (state.callId != callId) return;
-      if (state.status != CallStatus.calling && state.status != CallStatus.ringing) {
+      if (state.status != CallStatus.calling &&
+          state.status != CallStatus.ringing) {
         return;
       }
       debugPrint('[CALL] no-answer timeout (30s) for callId=$callId');

@@ -40,55 +40,53 @@ class _DisconnectOverlayState extends State<DisconnectOverlay>
 
   @override
   Widget build(BuildContext context) {
-    return Positioned.fill(
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Container(
-            color: Colors.black.withOpacity(0.7),
-            child: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                AnimatedBuilder(
-                  animation: _pulseAnim,
-                  builder: (_, __) => Opacity(
-                    opacity: _pulseAnim.value,
-                    child: Container(
-                      width: 72, height: 72,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.orange.withOpacity(0.15),
-                        border: Border.all(color: Colors.orange.withOpacity(0.4), width: 2),
-                      ),
-                      child: const Icon(Icons.wifi_off_rounded,
-                        color: Colors.orange, size: 36),
+    return ClipRRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          color: Colors.black.withOpacity(0.7),
+          child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              AnimatedBuilder(
+                animation: _pulseAnim,
+                builder: (_, __) => Opacity(
+                  opacity: _pulseAnim.value,
+                  child: Container(
+                    width: 72, height: 72,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.orange.withOpacity(0.15),
+                      border: Border.all(color: Colors.orange.withOpacity(0.4), width: 2),
                     ),
+                    child: const Icon(Icons.wifi_off_rounded,
+                      color: Colors.orange, size: 36),
                   ),
                 ),
-                const SizedBox(height: 24),
-                Text(widget.message,
-                  style: const TextStyle(color: Colors.white, fontSize: 18,
-                    fontWeight: FontWeight.w600),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text('Waiting for reconnection...',
-                  style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 14)),
-                const SizedBox(height: 32),
-                if (widget.onContinueAlone != null)
-                  OutlinedButton.icon(
-                    onPressed: widget.onContinueAlone,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Continue watching alone'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white70,
-                      side: BorderSide(color: Colors.white.withOpacity(0.3)),
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    ),
+              ),
+              const SizedBox(height: 24),
+              Text(widget.message,
+                style: const TextStyle(color: Colors.white, fontSize: 18,
+                  fontWeight: FontWeight.w600),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text('Waiting for reconnection...',
+                style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 14)),
+              const SizedBox(height: 32),
+              if (widget.onContinueAlone != null)
+                OutlinedButton.icon(
+                  onPressed: widget.onContinueAlone,
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Continue watching alone'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white70,
+                    side: BorderSide(color: Colors.white.withOpacity(0.3)),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
                   ),
-              ]),
-            ),
+                ),
+            ]),
           ),
         ),
       ),

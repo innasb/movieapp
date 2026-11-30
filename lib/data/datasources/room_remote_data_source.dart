@@ -154,8 +154,17 @@ class RoomRemoteDataSource {
     final uid = AuthService.currentUid;
     if (uid.isEmpty) return;
 
+    // Cancel onDisconnect hooks before removing member so closing the tab/app
+    // later doesn't recreate a ghost offline member entry.
+    final memberRef = _roomsRef.child('$roomId/members/$uid');
+    try {
+      await memberRef.child('isOnline').onDisconnect().cancel();
+      await memberRef.child('buffering').onDisconnect().cancel();
+      await memberRef.child('lastSeen').onDisconnect().cancel();
+    } catch (_) {}
+
     // Remove member
-    await _roomsRef.child('$roomId/members/$uid').remove();
+    await memberRef.remove();
 
     // Check if room is now empty
     final membersSnapshot = await _roomsRef.child('$roomId/members').get();

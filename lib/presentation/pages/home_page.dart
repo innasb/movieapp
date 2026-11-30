@@ -6,6 +6,7 @@ import '../cubits/home_cubit.dart';
 import '../cubits/home_state.dart';
 import '../widgets/movie_card.dart';
 import '../widgets/error_display.dart';
+import '../widgets/shimmer_loading.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/services/search_history_service.dart';
 
@@ -165,9 +166,7 @@ class _HomeViewState extends State<_HomeView> {
       body: BlocBuilder<HomeCubit, HomeState>(
         builder: (context, state) {
           if (state is HomeLoading) {
-            return const Center(
-              child: CircularProgressIndicator(color: Color(0xFFE50914)),
-            );
+            return const HomeShimmerLoading();
           } else if (state is HomeLoaded) {
             return RefreshIndicator(
               color: const Color(0xFFE50914),
