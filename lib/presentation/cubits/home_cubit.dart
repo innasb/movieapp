@@ -98,7 +98,14 @@ class HomeCubit extends Cubit<HomeState> {
       return;
     }
 
-    emit(HomeLoading());
+    emit(
+      currentState.copyWith(
+        selectedCategoryId: categoryId,
+        isCategoryLoading: true,
+        searchQuery: '',
+        isSearchMode: false,
+      ),
+    );
     try {
       final result = categoryId == 0
           ? await getRecentMovies.execute()
@@ -111,22 +118,19 @@ class HomeCubit extends Cubit<HomeState> {
       );
 
       emit(
-        HomeLoaded(
-          recentMovies: currentState.recentMovies,
-          trendingMovies: currentState.trendingMovies,
-          topRatedMovies: currentState.topRatedMovies,
+        currentState.copyWith(
           movies: result.movies,
-          categories: currentState.categories,
           selectedCategoryId: categoryId,
           currentPage: 1,
           totalPages: result.totalPages,
+          isCategoryLoading: false,
           searchQuery: '',
           isSearchMode: false,
         ),
       );
     } catch (e, st) {
       talker.handle(e, st, 'Failed to load movies for category $categoryId');
-      emit(HomeError(e.toString()));
+      emit(currentState.copyWith(isCategoryLoading: false));
     }
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../../core/theme/app_theme.dart';
 import '../../injection_container.dart';
 import '../cubits/tv_show_detail_cubit.dart';
 import '../cubits/tv_show_detail_state.dart';
@@ -25,7 +26,7 @@ class TvShowDetailPage extends StatelessWidget {
           builder: (context, state) {
             if (state is TvShowDetailLoading || state is TvShowDetailInitial) {
               return const Center(
-                child: CircularProgressIndicator(color: Color(0xFFE50914)),
+                child: CircularProgressIndicator(color: Color(0xFFD4A843)),
               );
             } else if (state is TvShowDetailLoaded) {
               final tvShow = state.tvShow;
@@ -114,35 +115,77 @@ class TvShowDetailPage extends StatelessWidget {
                           ),
                           
                           const SizedBox(height: 16),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 52,
-                            child: OutlinedButton(
-                              onPressed: () {
-                                context.push('/watch-together/tv/$tvShowId');
-                              },
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFFE50914),
-                                side: const BorderSide(color: Color(0xFFE50914), width: 1.5),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(Icons.people_alt_rounded, size: 24),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    'watch_together'.tr(),
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 54,
+                                  child: ElevatedButton(
+                                    onPressed: () {
+                                      final ep = state.currentSeasonEpisodes.isNotEmpty
+                                          ? state.currentSeasonEpisodes.first.episodeNumber
+                                          : 1;
+                                      context.push(
+                                        '/player/tv/$tvShowId/${state.selectedSeasonNumber}/$ep',
+                                      );
+                                    },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppTheme.isDark(context)
+                                          ? AppTheme.goldLight
+                                          : AppTheme.lightPrimaryContainer,
+                                      foregroundColor: AppTheme.onAccent(context),
+                                      elevation: 0,
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(Icons.play_arrow, size: 24),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'PLAY EP ${state.currentSeasonEpisodes.isNotEmpty ? state.currentSeasonEpisodes.first.episodeNumber : 1}',
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 1.5,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ],
+                                ),
                               ),
-                            ),
+                              const SizedBox(width: 12),
+                              SizedBox(
+                                width: 54,
+                                height: 54,
+                                child: Material(
+                                  color: AppTheme.surfaceHigh(context),
+                                  shape: CircleBorder(
+                                    side: AppTheme.isDark(context)
+                                        ? BorderSide.none
+                                        : const BorderSide(
+                                            color: AppTheme.lightOutlineVariant,
+                                          ),
+                                  ),
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: () {
+                                      context.push('/watch-together/tv/$tvShowId');
+                                    },
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.people_alt_rounded,
+                                        color: AppTheme.isDark(context)
+                                            ? AppTheme.goldLight
+                                            : AppTheme.lightPrimary,
+                                        size: 24,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
 
                           const SizedBox(height: 24),
@@ -218,7 +261,7 @@ class TvShowDetailPage extends StatelessWidget {
                        child: Center(
                          child: Padding(
                            padding: EdgeInsets.all(32.0),
-                           child: CircularProgressIndicator(color: Color(0xFFE50914)),
+                           child: CircularProgressIndicator(color: Color(0xFFD4A843)),
                          ),
                        ),
                      )

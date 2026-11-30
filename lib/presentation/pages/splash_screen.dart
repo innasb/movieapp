@@ -98,7 +98,7 @@ class _SplashScreenState extends State<SplashScreen>
                     child: const LinearProgressIndicator(
                       backgroundColor: Colors.white10,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        Color(0xFF00B4D8),
+                        Color(0xFFD4A843),
                       ),
                       minHeight: 3,
                     ),

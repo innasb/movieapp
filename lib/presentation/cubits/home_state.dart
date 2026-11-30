@@ -23,6 +23,7 @@ class HomeLoaded extends HomeState {
   final int currentPage;
   final int totalPages;
   final bool isLoadingMore;
+  final bool isCategoryLoading;
   final String searchQuery;
   final bool isSearchMode;
 
@@ -36,6 +37,7 @@ class HomeLoaded extends HomeState {
     this.currentPage = 1,
     this.totalPages = 1,
     this.isLoadingMore = false,
+    this.isCategoryLoading = false,
     this.searchQuery = '',
     this.isSearchMode = false,
   });
@@ -52,6 +54,7 @@ class HomeLoaded extends HomeState {
     int? currentPage,
     int? totalPages,
     bool? isLoadingMore,
+    bool? isCategoryLoading,
     String? searchQuery,
     bool? isSearchMode,
   }) {
@@ -65,6 +68,7 @@ class HomeLoaded extends HomeState {
       currentPage: currentPage ?? this.currentPage,
       totalPages: totalPages ?? this.totalPages,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      isCategoryLoading: isCategoryLoading ?? this.isCategoryLoading,
       searchQuery: searchQuery ?? this.searchQuery,
       isSearchMode: isSearchMode ?? this.isSearchMode,
     );
@@ -81,6 +85,7 @@ class HomeLoaded extends HomeState {
     currentPage,
     totalPages,
     isLoadingMore,
+    isCategoryLoading,
     searchQuery,
     isSearchMode,
   ];

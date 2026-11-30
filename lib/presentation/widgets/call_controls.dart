@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
+import '../../core/theme/app_theme.dart';
 import '../cubits/call_cubit.dart';
 import '../cubits/call_state.dart';
 
@@ -62,6 +63,12 @@ class CallControls extends StatelessWidget {
   ) {
     final isVideo = state.callType == CallType.video;
     final caller = state.callerName ?? 'Someone';
+    final isDark = AppTheme.isDark(ctx);
+    final textPrimary = AppTheme.textPrimary(ctx);
+    final textSecondary = AppTheme.textSecondary(ctx);
+    final cardBg = isDark
+        ? const Color(0xFF1C1C1C).withValues(alpha: 0.96)
+        : const Color(0xFFFAF7F0).withValues(alpha: 0.97);
 
     return Positioned(
       top: 64,
@@ -73,15 +80,15 @@ class CallControls extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 420),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: const Color(0xFF1C1C1C).withOpacity(0.96),
+              color: cardBg,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: Colors.green.withOpacity(0.6),
+                color: Colors.green.withValues(alpha: 0.6),
                 width: 1.5,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.55),
+                  color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.14),
                   blurRadius: 18,
                 ),
               ],
@@ -93,11 +100,11 @@ class CallControls extends StatelessWidget {
                   height: 44,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.green.withOpacity(0.18),
+                    color: Colors.green.withValues(alpha: 0.18),
                   ),
                   child: Icon(
                     isVideo ? Icons.videocam : Icons.call,
-                    color: Colors.greenAccent,
+                    color: isDark ? Colors.greenAccent : Colors.green[700],
                     size: 22,
                   ),
                 ),
@@ -111,10 +118,10 @@ class CallControls extends StatelessWidget {
                         caller,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: AppTheme.font(
+                          color: textPrimary,
                           fontSize: 15,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -122,8 +129,8 @@ class CallControls extends StatelessWidget {
                         isVideo
                             ? 'Incoming video call...'
                             : 'Incoming voice call...',
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: AppTheme.font(
+                          color: textSecondary,
                           fontSize: 12,
                         ),
                       ),
@@ -132,6 +139,7 @@ class CallControls extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 _ctrlBtn(
+                  ctx,
                   icon: Icons.call_end,
                   color: Colors.white,
                   bgColor: Colors.red,
@@ -139,6 +147,7 @@ class CallControls extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 _ctrlBtn(
+                  ctx,
                   icon: isVideo ? Icons.videocam : Icons.call,
                   color: Colors.white,
                   bgColor: Colors.green,
@@ -184,9 +193,9 @@ class CallControls extends StatelessWidget {
             height: 160,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE50914), width: 2),
+              border: Border.all(color: AppTheme.accent(ctx), width: 2),
               boxShadow: [
-                BoxShadow(color: Colors.black.withOpacity(0.4), blurRadius: 12),
+                BoxShadow(color: Colors.black.withValues(alpha: 0.4), blurRadius: 12),
               ],
             ),
             child: ClipRRect(
@@ -204,35 +213,50 @@ class CallControls extends StatelessWidget {
 
   Widget _controlPill(BuildContext ctx, CallState state) {
     final cubit = ctx.read<CallCubit>();
+    final isDark = AppTheme.isDark(ctx);
+    final accent = AppTheme.accent(ctx);
+    final textPrimary = AppTheme.textPrimary(ctx);
+    final textSecondary = AppTheme.textSecondary(ctx);
+    final pillBg = isDark
+        ? const Color(0xFF1C1C1C).withValues(alpha: 0.92)
+        : const Color(0xFFFAF7F0).withValues(alpha: 0.96);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1C).withOpacity(0.9),
+        color: pillBg,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withOpacity(0.1)),
+        border: Border.all(color: AppTheme.border(ctx)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.10),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (state.status == CallStatus.calling)
-            const Padding(
-              padding: EdgeInsets.only(right: 10),
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
               child: Text(
                 'Calling...',
-                style: TextStyle(
-                  color: Colors.white70,
+                style: AppTheme.font(
+                  color: textSecondary,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             )
           else if (state.status == CallStatus.connecting)
-            const Padding(
-              padding: EdgeInsets.only(right: 10),
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
               child: Text(
                 'Connecting...',
-                style: TextStyle(
-                  color: Colors.amberAccent,
+                style: AppTheme.font(
+                  color: accent,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
@@ -243,36 +267,40 @@ class CallControls extends StatelessWidget {
               padding: const EdgeInsets.only(right: 10),
               child: Text(
                 _formatDuration(state.callDuration),
-                style: const TextStyle(
-                  color: Colors.white70,
+                style: AppTheme.font(
+                  color: textSecondary,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           _ctrlBtn(
+            ctx,
             icon: state.isMuted ? Icons.mic_off : Icons.mic,
-            color: state.isMuted ? Colors.red : Colors.white70,
+            color: state.isMuted ? Colors.red : textPrimary,
             onTap: cubit.toggleMute,
           ),
           const SizedBox(width: 8),
           if (!kIsWeb) ...[
             _ctrlBtn(
+              ctx,
               icon: state.isSpeakerOn ? Icons.volume_up : Icons.hearing,
-              color: state.isSpeakerOn ? Colors.white70 : Colors.amberAccent,
+              color: state.isSpeakerOn ? textPrimary : accent,
               onTap: cubit.toggleSpeaker,
             ),
             const SizedBox(width: 8),
           ],
           if (state.callType == CallType.video) ...[
             _ctrlBtn(
+              ctx,
               icon: state.isCameraOn ? Icons.videocam : Icons.videocam_off,
-              color: state.isCameraOn ? Colors.white70 : Colors.red,
+              color: state.isCameraOn ? textPrimary : Colors.red,
               onTap: cubit.toggleCamera,
             ),
             const SizedBox(width: 8),
           ],
           _ctrlBtn(
+            ctx,
             icon: Icons.call_end,
             color: Colors.white,
             bgColor: Colors.red,
@@ -283,12 +311,17 @@ class CallControls extends StatelessWidget {
     );
   }
 
-  Widget _ctrlBtn({
+  Widget _ctrlBtn(
+    BuildContext ctx, {
     required IconData icon,
     required Color color,
     Color? bgColor,
     required VoidCallback onTap,
   }) {
+    final isDark = AppTheme.isDark(ctx);
+    final defaultBg = isDark
+        ? Colors.white.withValues(alpha: 0.1)
+        : AppTheme.lightSurfaceContainer;
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -296,7 +329,7 @@ class CallControls extends StatelessWidget {
         height: 36,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: bgColor ?? Colors.white.withOpacity(0.1),
+          color: bgColor ?? defaultBg,
         ),
         child: Icon(icon, color: color, size: 18),
       ),

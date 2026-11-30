@@ -25,8 +25,38 @@ abstract class MovieRemoteDataSource {
 class MovieRemoteDataSourceImpl implements MovieRemoteDataSource {
   final ApiClient apiClient;
   final Talker talker;
+  final Map<int, int> _runtimeCache = {};
 
   MovieRemoteDataSourceImpl(this.apiClient, this.talker);
+
+  Future<List<MovieModel>> _enrichWithRuntimes(List<MovieModel> movies) async {
+    final result = List<MovieModel>.from(movies);
+    const batchSize = 6;
+    for (var i = 0; i < result.length; i += batchSize) {
+      final end = (i + batchSize < result.length) ? i + batchSize : result.length;
+      final batch = await Future.wait(
+        List.generate(end - i, (offset) async {
+          final movie = result[i + offset];
+          if (movie.runtime != null) return movie;
+          final cached = _runtimeCache[movie.id];
+          if (cached != null) return movie.copyWith(runtime: cached);
+          try {
+            final res = await apiClient.get('/movie/${movie.id}');
+            final rt = (res.data['runtime'] as num?)?.toInt();
+            if (rt != null && rt > 0) {
+              _runtimeCache[movie.id] = rt;
+              return movie.copyWith(runtime: rt);
+            }
+          } catch (_) {}
+          return movie;
+        }),
+      );
+      for (var offset = 0; offset < batch.length; offset++) {
+        result[i + offset] = batch[offset];
+      }
+    }
+    return result;
+  }
 
   @override
   Future<PaginatedMovies> getRecentMovies({int page = 1}) async {
@@ -40,8 +70,11 @@ class MovieRemoteDataSourceImpl implements MovieRemoteDataSource {
       talker.debug(
         'Fetched ${results.length} recent movies (page $page/$totalPages)',
       );
+      final movies = await _enrichWithRuntimes(
+        results.map((e) => MovieModel.fromJson(e)).toList(),
+      );
       return PaginatedMovies(
-        movies: results.map((e) => MovieModel.fromJson(e)).toList(),
+        movies: movies,
         totalPages: totalPages,
       );
     } catch (e, st) {
@@ -62,8 +95,11 @@ class MovieRemoteDataSourceImpl implements MovieRemoteDataSource {
       talker.debug(
         'Fetched ${results.length} trending movies (page $page/$totalPages)',
       );
+      final movies = await _enrichWithRuntimes(
+        results.map((e) => MovieModel.fromJson(e)).toList(),
+      );
       return PaginatedMovies(
-        movies: results.map((e) => MovieModel.fromJson(e)).toList(),
+        movies: movies,
         totalPages: totalPages,
       );
     } catch (e, st) {
@@ -84,8 +120,11 @@ class MovieRemoteDataSourceImpl implements MovieRemoteDataSource {
       talker.debug(
         'Fetched ${results.length} top rated movies (page $page/$totalPages)',
       );
+      final movies = await _enrichWithRuntimes(
+        results.map((e) => MovieModel.fromJson(e)).toList(),
+      );
       return PaginatedMovies(
-        movies: results.map((e) => MovieModel.fromJson(e)).toList(),
+        movies: movies,
         totalPages: totalPages,
       );
     } catch (e, st) {
@@ -122,8 +161,11 @@ class MovieRemoteDataSourceImpl implements MovieRemoteDataSource {
       talker.debug(
         'Fetched ${results.length} movies for category $categoryId (page $page/$totalPages)',
       );
+      final movies = await _enrichWithRuntimes(
+        results.map((e) => MovieModel.fromJson(e)).toList(),
+      );
       return PaginatedMovies(
-        movies: results.map((e) => MovieModel.fromJson(e)).toList(),
+        movies: movies,
         totalPages: totalPages,
       );
     } catch (e, st) {
@@ -137,7 +179,11 @@ class MovieRemoteDataSourceImpl implements MovieRemoteDataSource {
     try {
       talker.debug('Fetching details for movie ID: $id');
       final response = await apiClient.get('/movie/$id');
-      return MovieDetailModel.fromJson(response.data);
+      final detail = MovieDetailModel.fromJson(response.data);
+      if (detail.runtime > 0) {
+        _runtimeCache[id] = detail.runtime;
+      }
+      return detail;
     } catch (e, st) {
       talker.handle(e, st, 'Error fetching movie detail');
       rethrow;
@@ -156,8 +202,11 @@ class MovieRemoteDataSourceImpl implements MovieRemoteDataSource {
       talker.debug(
         'Search "$query" returned ${results.length} results (page $page/$totalPages)',
       );
+      final movies = await _enrichWithRuntimes(
+        results.map((e) => MovieModel.fromJson(e)).toList(),
+      );
       return PaginatedMovies(
-        movies: results.map((e) => MovieModel.fromJson(e)).toList(),
+        movies: movies,
         totalPages: totalPages,
       );
     } catch (e, st) {

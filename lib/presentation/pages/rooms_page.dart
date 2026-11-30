@@ -1,9 +1,9 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../../core/theme/app_theme.dart';
 import '../../injection_container.dart' as di;
 import '../cubits/watch_room_cubit.dart';
 import '../cubits/watch_room_state.dart';
@@ -28,9 +28,10 @@ class _RoomsPageState extends State<RoomsPage>
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat(reverse: true);
-    _pulseAnim = Tween<double>(begin: 0.9, end: 1.0).animate(
-      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
-    );
+    _pulseAnim = Tween<double>(
+      begin: 0.9,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
   }
 
   @override
@@ -49,7 +50,7 @@ class _RoomsPageState extends State<RoomsPage>
       ScaffoldMessenger.of(ctx).showSnackBar(
         SnackBar(
           content: Text('enter_valid_code'.tr()),
-          backgroundColor: const Color(0xFFE50914),
+          backgroundColor: AppTheme.accent(ctx),
         ),
       );
     }
@@ -68,7 +69,7 @@ class _RoomsPageState extends State<RoomsPage>
             ScaffoldMessenger.of(ctx).showSnackBar(
               SnackBar(
                 content: Text(state.message),
-                backgroundColor: const Color(0xFFE50914),
+                backgroundColor: const Color(0xFFD4A843),
               ),
             );
           }
@@ -86,13 +87,10 @@ class _RoomsPageState extends State<RoomsPage>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const CircularProgressIndicator(
-                          color: Color(0xFFE50914),
+                          color: Color(0xFFD4A843),
                         ),
                         const SizedBox(height: 20),
-                        Text(
-                          state.message,
-                          style: TextStyle(color: textColor),
-                        ),
+                        Text(state.message, style: TextStyle(color: textColor)),
                       ],
                     ),
                   )
@@ -122,11 +120,11 @@ class _RoomsPageState extends State<RoomsPage>
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: const LinearGradient(
-                        colors: [Color(0xFFE50914), Color(0xFFFF6B35)],
+                        colors: [Color(0xFFD4A843), Color(0xFFFF6B35)],
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFFE50914).withOpacity(0.4),
+                          color: const Color(0xFFD4A843).withOpacity(0.4),
                           blurRadius: 20,
                           spreadRadius: 2,
                         ),
@@ -160,131 +158,11 @@ class _RoomsPageState extends State<RoomsPage>
                 ),
               ),
               const SizedBox(height: 32),
-              _glass(
-                isDark,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE50914).withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.login_rounded,
-                            color: Color(0xFFE50914),
-                            size: 24,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'room_code'.tr(),
-                                style: TextStyle(
-                                  color: textColor,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'enter_room_code_hint'.tr(),
-                                style: TextStyle(
-                                  color: textColor.withOpacity(0.5),
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    TextField(
-                      controller: _codeController,
-                      textCapitalization: TextCapitalization.characters,
-                      maxLength: 6,
-                      textInputAction: TextInputAction.go,
-                      onSubmitted: (_) => _submitJoin(ctx),
-                      style: TextStyle(
-                        color: textColor,
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 12,
-                      ),
-                      textAlign: TextAlign.center,
-                      decoration: InputDecoration(
-                        hintText: '_ _ _ _ _ _',
-                        hintStyle: TextStyle(
-                          color: textColor.withOpacity(0.2),
-                          fontSize: 24,
-                          letterSpacing: 12,
-                        ),
-                        counterText: '',
-                        filled: true,
-                        fillColor: isDark
-                            ? Colors.white.withOpacity(0.05)
-                            : Colors.black.withOpacity(0.03),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(
-                            color: textColor.withOpacity(0.1),
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
-                            color: Color(0xFFE50914),
-                            width: 2,
-                          ),
-                        ),
-                      ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(r'[A-Za-z0-9]'),
-                        ),
-                        _UpperCaseFmt(),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: () => _submitJoin(ctx),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFE50914),
-                          foregroundColor: Colors.white,
-                          elevation: 8,
-                          shadowColor:
-                              const Color(0xFFE50914).withOpacity(0.5),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.login_rounded, size: 22),
-                            const SizedBox(width: 10),
-                            Text(
-                              'join_room'.tr(),
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              _TicketJoinCard(
+                isDark: isDark,
+                controller: _codeController,
+                onValidated: () => _submitJoin(ctx),
+                onInvalid: () => _submitJoin(ctx),
               ),
               const SizedBox(height: 24),
               Container(
@@ -321,37 +199,535 @@ class _RoomsPageState extends State<RoomsPage>
       ),
     );
   }
+}
 
-  Widget _glass(bool isDark, {required Widget child}) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withOpacity(0.06)
-                : Colors.white.withOpacity(0.8),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withOpacity(0.1)
-                  : Colors.black.withOpacity(0.05),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(isDark ? 0.3 : 0.05),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+class _TicketJoinCard extends StatefulWidget {
+  final bool isDark;
+  final TextEditingController controller;
+  final VoidCallback onValidated;
+  final VoidCallback onInvalid;
+
+  const _TicketJoinCard({
+    required this.isDark,
+    required this.controller,
+    required this.onValidated,
+    required this.onInvalid,
+  });
+
+  @override
+  State<_TicketJoinCard> createState() => _TicketJoinCardState();
+}
+
+class _TicketJoinCardState extends State<_TicketJoinCard>
+    with SingleTickerProviderStateMixin {
+  final FocusNode _focusNode = FocusNode();
+  late final AnimationController _tearCtrl;
+  bool _isTearing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tearCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 680),
+    );
+    widget.controller.addListener(_onTextChanged);
+    _focusNode.addListener(_onFocusChanged);
+  }
+
+  void _onTextChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onTextChanged);
+    _focusNode.removeListener(_onFocusChanged);
+    _focusNode.dispose();
+    _tearCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleValidateTap() async {
+    if (_isTearing) return;
+    final code = widget.controller.text.trim();
+    if (code.length != 6) {
+      widget.onInvalid();
+      _focusNode.requestFocus();
+      return;
+    }
+
+    _focusNode.unfocus();
+    setState(() => _isTearing = true);
+    await _tearCtrl.forward(from: 0.0);
+    if (!mounted) return;
+    widget.onValidated();
+    // Reset tear state in case validation returns an error or user navigates back.
+    await Future.delayed(const Duration(milliseconds: 300));
+    if (mounted) {
+      _tearCtrl.reset();
+      setState(() => _isTearing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = widget.isDark;
+    final ticketBg = isDark ? AppTheme.surfaceDark : const Color(0xFFFAF7F0);
+    final innerBg = isDark
+        ? Colors.white.withOpacity(0.05)
+        : const Color(0xFFF3EFE6);
+    final boxBg = isDark
+        ? Colors.white.withOpacity(0.07)
+        : const Color(0xFFF0EBE0);
+    final stubBg = isDark ? const Color(0xFF121214) : const Color(0xFFF1ECE1);
+    final borderColor = isDark
+        ? Colors.white.withOpacity(0.12)
+        : AppTheme.lightOutlineVariant;
+    final canvasBg = AppTheme.canvas(context);
+    final textPrimary = AppTheme.textPrimary(context);
+    final textSecondary = AppTheme.textSecondary(context);
+    final accent = AppTheme.accent(context);
+
+    final code = widget.controller.text;
+
+    return AnimatedBuilder(
+      animation: _tearCtrl,
+      builder: (context, _) {
+        final t = _tearCtrl.value;
+        // Phase 1 (0 -> 0.45): tear sweeps across perforation
+        final sweepProgress = (t / 0.45).clamp(0.0, 1.0);
+        // Phase 2 (0.30 -> 1.0): bottom stub detaches, tilts, drops, and fades
+        final detachProgress = ((t - 0.30) / 0.70).clamp(0.0, 1.0);
+        final curvedDetach = Curves.easeInCubic.transform(detachProgress);
+
+        final stubDy = curvedDetach * 56.0;
+        final stubAngle = curvedDetach * 0.09;
+        final stubOpacity = (1.0 - curvedDetach).clamp(0.0, 1.0);
+        final topLift = Curves.easeOut.transform(sweepProgress) * -3.0;
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── Top Ticket Body ──
+            Transform.translate(
+              offset: Offset(0, topLift),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: ticketBg,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(20),
+                  ),
+                  border: Border(
+                    top: BorderSide(color: borderColor),
+                    left: BorderSide(color: borderColor),
+                    right: BorderSide(color: borderColor),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: isDark
+                          ? Colors.black.withOpacity(0.35)
+                          : const Color(0xFF281800).withOpacity(0.06),
+                      blurRadius: 20,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+                  decoration: BoxDecoration(
+                    color: innerBg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'PASSCODE',
+                            style: AppTheme.font(
+                              color: textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 1.5,
+                            ),
+                          ),
+                          Text(
+                            '6 CHARACTERS',
+                            style: AppTheme.font(
+                              color: accent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      // 6 Character Boxes backed by hidden TextField
+                      GestureDetector(
+                        onTap: () => _focusNode.requestFocus(),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Visual 6-box row
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: List.generate(6, (index) {
+                                final char = index < code.length
+                                    ? code[index]
+                                    : '';
+                                final isActiveSlot =
+                                    _focusNode.hasFocus &&
+                                    (index == code.length ||
+                                        (code.length == 6 && index == 5));
+                                return Expanded(
+                                  child: Container(
+                                    height: 64,
+                                    margin: EdgeInsets.only(
+                                      right: index < 5 ? 8 : 0,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: boxBg,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: isActiveSlot
+                                            ? accent
+                                            : borderColor,
+                                        width: isActiveSlot ? 1.5 : 1.0,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: isDark
+                                              ? Colors.black.withOpacity(0.25)
+                                              : const Color(
+                                                  0xFF281800,
+                                                ).withOpacity(0.08),
+                                          blurRadius: 5,
+                                          offset: const Offset(0, 3),
+                                        ),
+                                      ],
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      char,
+                                      style: AppTheme.font(
+                                        color: textPrimary,
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ),
+                            // Invisible TextField capturing keyboard input
+                            Opacity(
+                              opacity: 0.0,
+                              child: TextField(
+                                controller: widget.controller,
+                                focusNode: _focusNode,
+                                maxLength: 6,
+                                textCapitalization:
+                                    TextCapitalization.characters,
+                                textInputAction: TextInputAction.go,
+                                onSubmitted: (_) => _handleValidateTap(),
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(
+                                    RegExp(r'[A-Za-z0-9]'),
+                                  ),
+                                  _UpperCaseFmt(),
+                                ],
+                                decoration: const InputDecoration(
+                                  counterText: '',
+                                  border: InputBorder.none,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ],
-          ),
-          child: child,
-        ),
-      ),
+            ),
+
+            // ── Perforation Strip with Side Notches ──
+            Container(
+              width: double.infinity,
+              height: 34,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [ticketBg, stubBg],
+                ),
+                border: Border(
+                  left: BorderSide(color: borderColor),
+                  right: BorderSide(color: borderColor),
+                ),
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  // Dashed perforation — from left cutout to pill, and pill to right cutout
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 13.0),
+                      child: CustomPaint(
+                        painter: _PerforationPainter(
+                          dashColor: borderColor,
+                          tearColor: accent,
+                          tearProgress: sweepProgress,
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Center perforation pill
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Color.lerp(ticketBg, stubBg, 0.5),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: sweepProgress > 0 ? accent : borderColor,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.content_cut,
+                          size: 12,
+                          color: sweepProgress > 0 ? accent : textSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'PERFORATION • TEAR TO VALIDATE',
+                          style: AppTheme.font(
+                            color: sweepProgress > 0 ? accent : textSecondary,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Left semicircular cutout
+                  Positioned(
+                    left: -14,
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: canvasBg,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: borderColor),
+                      ),
+                    ),
+                  ),
+                  // Right semicircular cutout
+                  Positioned(
+                    right: -14,
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: canvasBg,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: borderColor),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // ── Bottom Ticket Stub (Tears & Detaches) ──
+            Transform.translate(
+              offset: Offset(0, stubDy),
+              child: Transform.rotate(
+                angle: stubAngle,
+                alignment: Alignment.topLeft,
+                child: Opacity(
+                  opacity: stubOpacity,
+                  child: ClipPath(
+                    clipper: detachProgress > 0.02 ? _TornStubClipper() : null,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: stubBg,
+                        borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(20),
+                        ),
+                        border: Border(
+                          bottom: BorderSide(color: borderColor),
+                          left: BorderSide(color: borderColor),
+                          right: BorderSide(color: borderColor),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: isDark
+                                ? Colors.black.withOpacity(0.35)
+                                : const Color(0xFF281800).withOpacity(0.06),
+                            blurRadius: 20,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                      child: Container(
+                        height: 56,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: isDark
+                                ? [AppTheme.goldLight, AppTheme.gold]
+                                : [const Color(0xFFC98C1A), accent],
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: accent.withOpacity(0.32),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: _handleValidateTap,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.confirmation_number_outlined,
+                                  size: 20,
+                                  color: AppTheme.onAccent(context),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  'VALIDATE & ENTER SALON',
+                                  style: AppTheme.font(
+                                    color: AppTheme.onAccent(context),
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.6,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Icon(
+                                  Icons.arrow_forward,
+                                  size: 18,
+                                  color: AppTheme.onAccent(context),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
+}
+
+class _PerforationPainter extends CustomPainter {
+  final Color dashColor;
+  final Color tearColor;
+  final double tearProgress;
+
+  _PerforationPainter({
+    required this.dashColor,
+    required this.tearColor,
+    required this.tearProgress,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = size.height / 2;
+    const dashWidth = 5.0;
+    const dashSpace = 4.0;
+    final paint = Paint()
+      ..color = dashColor
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+
+    double startX = 0;
+    while (startX < size.width) {
+      canvas.drawLine(
+        Offset(startX, y),
+        Offset((startX + dashWidth).clamp(0, size.width), y),
+        paint,
+      );
+      startX += dashWidth + dashSpace;
+    }
+
+    if (tearProgress > 0) {
+      final tearPaint = Paint()
+        ..color = tearColor
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(0, y),
+        Offset(size.width * tearProgress, y),
+        tearPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PerforationPainter oldDelegate) =>
+      oldDelegate.tearProgress != tearProgress ||
+      oldDelegate.dashColor != dashColor;
+}
+
+class _TornStubClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    const toothWidth = 10.0;
+    const toothHeight = 4.0;
+    path.moveTo(0, toothHeight);
+    double x = 0;
+    bool up = true;
+    while (x < size.width) {
+      x += toothWidth;
+      path.lineTo(x.clamp(0, size.width), up ? 0 : toothHeight);
+      up = !up;
+    }
+    path.lineTo(size.width, size.height);
+    path.lineTo(0, size.height);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }
 
 class _UpperCaseFmt extends TextInputFormatter {
@@ -359,9 +735,5 @@ class _UpperCaseFmt extends TextInputFormatter {
   TextEditingValue formatEditUpdate(
     TextEditingValue old,
     TextEditingValue nv,
-  ) =>
-      TextEditingValue(
-        text: nv.text.toUpperCase(),
-        selection: nv.selection,
-      );
+  ) => TextEditingValue(text: nv.text.toUpperCase(), selection: nv.selection);
 }

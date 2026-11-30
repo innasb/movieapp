@@ -249,7 +249,9 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
     _roomSubscription?.cancel();
     _connectionSubscription?.cancel();
     _currentRoomId = null;
-    emit(const WatchRoomClosed(reason: 'You left the room.'));
+    if (!isClosed) {
+      emit(const WatchRoomClosed(reason: 'You left the room.'));
+    }
   }
 
   /// Dismiss the partner-disconnected overlay and continue watching alone.

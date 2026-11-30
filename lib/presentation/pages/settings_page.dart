@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/auth_service.dart';
 import '../cubits/settings_cubit.dart';
 import '../cubits/settings_state.dart';
@@ -31,7 +32,7 @@ class SettingsPage extends StatelessWidget {
                 title: isDarkMode ? 'dark_mode'.tr() : 'light_mode'.tr(),
                 trailing: Switch(
                   value: isDarkMode,
-                  activeColor: const Color(0xFFE50914),
+                  activeColor: AppTheme.accent(context),
                   onChanged: (val) {
                     context.read<SettingsCubit>().updateThemeMode(val);
                   },
@@ -43,7 +44,7 @@ class SettingsPage extends StatelessWidget {
                 title: 'notifications'.tr(),
                 trailing: Switch(
                   value: state.notificationsEnabled,
-                  activeColor: const Color(0xFFE50914),
+                  activeColor: AppTheme.accent(context),
                   onChanged: (val) {
                     context.read<SettingsCubit>().updateNotifications(val);
                   },
@@ -109,15 +110,15 @@ class SettingsPage extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE50914).withOpacity(0.1),
+                  color: const Color(0xFFD4A843).withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: const Color(0xFFE50914).withOpacity(0.3),
+                    color: const Color(0xFFD4A843).withOpacity(0.3),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.code, color: Color(0xFFE50914), size: 32),
+                    Icon(Icons.code, color: AppTheme.accentText(context), size: 32),
                     const SizedBox(width: 16),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -157,8 +158,8 @@ class SettingsPage extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 16, top: 8),
       child: Text(
         title,
-        style: const TextStyle(
-          color: Color(0xFFE50914),
+        style: TextStyle(
+          color: AppTheme.accentText(context),
           fontSize: 14,
           fontWeight: FontWeight.bold,
           letterSpacing: 1.2,
@@ -197,17 +198,11 @@ class SettingsPage extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF2B2B2B) : Colors.white,
+        color: isDark ? const Color(0xFF2B2B2B) : AppTheme.lightSurfaceContainer,
         borderRadius: BorderRadius.circular(12),
-        boxShadow: isDark
-            ? []
-            : [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+        border: isDark
+            ? null
+            : Border.all(color: AppTheme.lightOutlineVariant),
       ),
       child: Material(
         color: Colors.transparent,
@@ -216,12 +211,15 @@ class SettingsPage extends StatelessWidget {
         child: ListTile(
           onTap: onTap,
           leading: icon != null
-              ? Icon(icon, color: isDark ? Colors.white70 : Colors.black54)
+              ? Icon(
+                  icon,
+                  color: isDark ? Colors.white70 : AppTheme.lightOnSurfaceVariant,
+                )
               : const SizedBox(width: 24),
           title: Text(
             title,
             style: TextStyle(
-              color: isDark ? Colors.white : Colors.black87,
+              color: isDark ? Colors.white : AppTheme.lightOnSurface,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -229,7 +227,7 @@ class SettingsPage extends StatelessWidget {
               ? Text(
                   subtitle,
                   style: TextStyle(
-                    color: isDark ? Colors.white60 : Colors.black54,
+                    color: isDark ? Colors.white60 : AppTheme.lightOnSurfaceVariant,
                     fontSize: 13,
                   ),
                 )
@@ -238,7 +236,7 @@ class SettingsPage extends StatelessWidget {
               trailing ??
               Icon(
                 Icons.chevron_right,
-                color: isDark ? Colors.white54 : Colors.black38,
+                color: isDark ? Colors.white54 : AppTheme.lightOutline,
               ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
@@ -303,7 +301,7 @@ class _UsernameDialogState extends State<_UsernameDialog> {
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFE50914),
+            backgroundColor: const Color(0xFFD4A843),
             foregroundColor: Colors.white,
           ),
           onPressed: _submit,

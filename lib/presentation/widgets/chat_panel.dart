@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/auth_service.dart';
-import '../../data/datasources/chat_remote_data_source.dart';
 import '../../domain/entities/chat_message.dart';
 import '../cubits/chat_cubit.dart';
 import '../cubits/chat_state.dart';
@@ -21,11 +21,13 @@ class ChatPanel extends StatefulWidget {
 class _ChatPanelState extends State<ChatPanel> {
   final _msgController = TextEditingController();
   final _scrollController = ScrollController();
+  final _inputFocusNode = FocusNode();
 
   @override
   void dispose() {
     _msgController.dispose();
     _scrollController.dispose();
+    _inputFocusNode.dispose();
     super.dispose();
   }
 
@@ -43,105 +45,174 @@ class _ChatPanelState extends State<ChatPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final accent = AppTheme.accent(context);
+    final textPrimary = AppTheme.textPrimary(context);
+    final textSecondary = AppTheme.textSecondary(context);
+    final borderColor = AppTheme.border(context);
+    final panelBg = isDark ? const Color(0xEE141414) : const Color(0xFAFAF7F0);
+    final inputBg = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : AppTheme.lightSurfaceContainer;
+
     return PointerInterceptor(
       child: Material(
         color: Colors.transparent,
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xEE141414),
+            color: panelBg,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border(top: BorderSide(color: Colors.white.withOpacity(0.12))),
+            border: Border(top: BorderSide(color: borderColor)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.10),
+                blurRadius: 16,
+                offset: const Offset(0, -4),
+              ),
+            ],
           ),
-          child: Column(children: [
-            // Header
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06))),
-              ),
-              child: Row(children: [
-                const Icon(Icons.chat_bubble, color: Color(0xFFE50914), size: 20),
-                const SizedBox(width: 10),
-                const Text('Chat', style: TextStyle(
-                  color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                const Spacer(),
-                PointerInterceptor(
-                  child: IconButton(
-                    onPressed: widget.onClose,
-                    tooltip: 'Close chat',
-                    icon: const Icon(Icons.close, color: Colors.white70, size: 20),
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.white.withOpacity(0.12),
-                      minimumSize: const Size(36, 36),
-                      padding: EdgeInsets.zero,
-                    ),
-                  ),
+          child: Column(
+            children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
                 ),
-              ]),
-            ),
-
-            // Messages
-            Expanded(
-              child: BlocBuilder<ChatCubit, ChatState>(
-                builder: (ctx, state) {
-                  if (state is ChatLoaded) {
-                    _scrollToBottom();
-                    return state.messages.isEmpty
-                      ? Center(child: Text('No messages yet',
-                          style: TextStyle(color: Colors.white.withOpacity(0.3))))
-                      : ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          itemCount: state.messages.length,
-                          itemBuilder: (_, i) => _buildMessage(state.messages[i]),
-                        );
-                  }
-                  return const Center(child: CircularProgressIndicator(
-                    color: Color(0xFFE50914), strokeWidth: 2));
-                },
-              ),
-            ),
-
-            // Input
-            Container(
-              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: Colors.white.withOpacity(0.06))),
-              ),
-              child: Row(children: [
-                Expanded(
-                  child: TextField(
-                    controller: _msgController,
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                    decoration: InputDecoration(
-                      hintText: 'Type a message...',
-                      hintStyle: TextStyle(color: Colors.white.withOpacity(0.3)),
-                      filled: true,
-                      fillColor: Colors.white.withOpacity(0.06),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide.none,
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: borderColor)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.chat_bubble, color: accent, size: 20),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Chat',
+                      style: AppTheme.font(
+                        color: textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    onSubmitted: (_) => _send(context),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: () => _send(context),
-                  child: Container(
-                    width: 40, height: 40,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFFE50914),
+                    const Spacer(),
+                    PointerInterceptor(
+                      child: IconButton(
+                        onPressed: widget.onClose,
+                        tooltip: 'Close chat',
+                        icon: Icon(Icons.close, color: textSecondary, size: 20),
+                        style: IconButton.styleFrom(
+                          backgroundColor: isDark
+                              ? Colors.white.withValues(alpha: 0.12)
+                              : AppTheme.lightSurfaceContainer,
+                          minimumSize: const Size(36, 36),
+                          padding: EdgeInsets.zero,
+                        ),
+                      ),
                     ),
-                    child: const Icon(Icons.send, color: Colors.white, size: 18),
-                  ),
+                  ],
                 ),
-              ]),
-            ),
-          ]),
+              ),
+
+              // Messages
+              Expanded(
+                child: BlocBuilder<ChatCubit, ChatState>(
+                  builder: (ctx, state) {
+                    if (state is ChatLoaded) {
+                      _scrollToBottom();
+                      return state.messages.isEmpty
+                          ? Center(
+                              child: Text(
+                                'No messages yet',
+                                style: AppTheme.font(
+                                  color: textSecondary.withValues(alpha: 0.6),
+                                  fontSize: 14,
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              controller: _scrollController,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              itemCount: state.messages.length,
+                              itemBuilder: (_, i) =>
+                                  _buildMessage(state.messages[i]),
+                            );
+                    }
+                    return Center(
+                      child: CircularProgressIndicator(
+                        color: accent,
+                        strokeWidth: 2,
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              // Input
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: borderColor)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _msgController,
+                        focusNode: _inputFocusNode,
+                        textInputAction: TextInputAction.send,
+                        style: AppTheme.font(color: textPrimary, fontSize: 14),
+                        decoration: InputDecoration(
+                          hintText: 'Type a message...',
+                          hintStyle: AppTheme.font(
+                            color: textSecondary.withValues(alpha: 0.6),
+                            fontSize: 14,
+                          ),
+                          filled: true,
+                          fillColor: inputBg,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                        onSubmitted: (_) => _send(context),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () => _send(context),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: accent,
+                          boxShadow: [
+                            BoxShadow(
+                              color: accent.withValues(alpha: 0.30),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.send,
+                          color: AppTheme.onAccent(context),
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -149,40 +220,64 @@ class _ChatPanelState extends State<ChatPanel> {
 
   void _send(BuildContext ctx) {
     final text = _msgController.text.trim();
-    if (text.isEmpty) return;
-    ctx.read<ChatCubit>().sendMessage(text);
-    _msgController.clear();
+    if (text.isNotEmpty) {
+      ctx.read<ChatCubit>().sendMessage(text);
+      _msgController.clear();
+    }
+    _inputFocusNode.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _inputFocusNode.requestFocus();
+    });
   }
 
   Widget _buildMessage(ChatMessage msg) {
+    final isDark = AppTheme.isDark(context);
+    final accent = AppTheme.accent(context);
+    final textPrimary = AppTheme.textPrimary(context);
+    final textSecondary = AppTheme.textSecondary(context);
+
     if (msg.isSystem) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Center(child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.06),
-            borderRadius: BorderRadius.circular(12),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : AppTheme.lightSurfaceContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              msg.text,
+              style: AppTheme.font(
+                color: textSecondary,
+                fontSize: 12,
+              ).copyWith(fontStyle: FontStyle.italic),
+            ),
           ),
-          child: Text(msg.text,
-            style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 12,
-              fontStyle: FontStyle.italic)),
-        )),
+        ),
       );
     }
 
     final isMe = msg.senderUid == AuthService.currentUid;
+    final bubbleColor = isMe
+        ? accent.withValues(alpha: isDark ? 0.88 : 1.0)
+        : (isDark
+              ? Colors.white.withValues(alpha: 0.1)
+              : AppTheme.lightSurfaceContainer);
+    final msgTextColor = isMe ? AppTheme.onAccent(context) : textPrimary;
+
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 3),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.7),
+          maxWidth: MediaQuery.of(context).size.width * 0.7,
+        ),
         decoration: BoxDecoration(
-          color: isMe
-            ? const Color(0xFFE50914).withOpacity(0.85)
-            : Colors.white.withOpacity(0.1),
+          color: bubbleColor,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(16),
             topRight: const Radius.circular(16),
@@ -191,16 +286,26 @@ class _ChatPanelState extends State<ChatPanel> {
           ),
         ),
         child: Column(
-          crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          crossAxisAlignment: isMe
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
           children: [
             if (!isMe)
               Padding(
                 padding: const EdgeInsets.only(bottom: 3),
-                child: Text(msg.senderName,
-                  style: TextStyle(color: Colors.amber[300], fontSize: 11,
-                    fontWeight: FontWeight.bold)),
+                child: Text(
+                  msg.senderName,
+                  style: AppTheme.font(
+                    color: AppTheme.accentText(context),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            Text(msg.text, style: const TextStyle(color: Colors.white, fontSize: 14)),
+            Text(
+              msg.text,
+              style: AppTheme.font(color: msgTextColor, fontSize: 14),
+            ),
           ],
         ),
       ),

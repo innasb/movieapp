@@ -270,7 +270,12 @@ class CallCubit extends Cubit<CallState> {
     } catch (e, stack) {
       debugPrint('[CALL] startCall error: $e\n$stack');
       await _signaling?.closePeer(clearSignaling: true);
-      emit(CallState(status: CallStatus.ended, error: e.toString()));
+      emit(
+        CallState(
+          status: CallStatus.ended,
+          error: _friendlyCallError(e, type),
+        ),
+      );
       _resetToIdleSoon();
     }
   }
@@ -292,7 +297,6 @@ class CallCubit extends Cubit<CallState> {
         return;
       }
 
-      await _renderersReady;
       await _renderersReady;
       final localStream = await _signaling!.initLocalStream(
         audio: true,
@@ -316,7 +320,7 @@ class CallCubit extends Cubit<CallState> {
       await _signaling!.createAnswer(callId);
     } catch (e, stack) {
       debugPrint('[CALL] acceptCall error: $e\n$stack');
-      await _cleanupToEnded(error: e.toString());
+      await _cleanupToEnded(error: _friendlyCallError(e, type));
     }
   }
 
@@ -381,6 +385,38 @@ class CallCubit extends Cubit<CallState> {
       debugPrint('[CALL] ICE connect timeout (15s) for callId=$callId');
       await _onPeerFailed();
     });
+  }
+
+  /// Maps raw WebRTC / getUserMedia exceptions to clear user-facing messages.
+  String _friendlyCallError(Object error, CallType type) {
+    final msg = error.toString().toLowerCase();
+    final mediaLabel = type == CallType.video
+        ? 'Camera or microphone'
+        : 'Microphone';
+
+    if (msg.contains('notreadableerror') ||
+        msg.contains('device in use') ||
+        msg.contains('trackstarterror')) {
+      return '$mediaLabel is already in use by another app or browser tab. Close it and try again.';
+    }
+    if (msg.contains('notallowederror') ||
+        msg.contains('permissiondeniederror') ||
+        msg.contains('permission denied')) {
+      return '$mediaLabel permission was denied. Please allow access in your settings.';
+    }
+    if (msg.contains('notfounderror') ||
+        msg.contains('devicesnotfounderror') ||
+        msg.contains('device not found')) {
+      return 'No ${mediaLabel.toLowerCase()} was found on this device.';
+    }
+    if (msg.contains('overconstrainederror') ||
+        msg.contains('constraintnotsatisfied')) {
+      return '$mediaLabel does not support the requested call quality.';
+    }
+    if (msg.contains('securityerror') || msg.contains('https')) {
+      return '$mediaLabel access requires a secure (HTTPS) connection.';
+    }
+    return 'Could not start the call. Please check your ${mediaLabel.toLowerCase()} and try again.';
   }
 
   Future<bool> _ensurePermissions(CallType type) async {

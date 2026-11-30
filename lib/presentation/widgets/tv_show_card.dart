@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../../core/theme/app_theme.dart';
 import '../../domain/entities/tv_show.dart';
 import 'shimmer_loading.dart';
 
@@ -11,20 +12,15 @@ class TvShowCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final year = tvShow.firstAirDate.length >= 4
+        ? tvShow.firstAirDate.substring(0, 4)
+        : '';
+
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        width: 140, // Ensure width matches design
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 8,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+      child: SizedBox(
+        width: 140,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -33,42 +29,74 @@ class TvShowCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(12),
                     child: CachedNetworkImage(
                       imageUrl: tvShow.posterPath,
                       fit: BoxFit.cover,
                       placeholder: (context, url) =>
-                          const ShimmerBox(borderRadius: 16),
+                          const ShimmerBox(borderRadius: 12),
                       errorWidget: (context, url, error) => Container(
-                        color: Colors.grey[900],
-                        child: const Icon(Icons.error, color: Colors.white54),
+                        color: AppTheme.surface(context),
+                        child: Icon(
+                          Icons.tv,
+                          color: AppTheme.textSecondary(context).withOpacity(0.3),
+                          size: 32,
+                        ),
                       ),
                     ),
                   ),
-                  // Rating Overlay
+
+                  // Subtle bottom gradient inside poster
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          gradient: const LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: [
+                              Color(0x991C1A18),
+                              Colors.transparent,
+                            ],
+                            stops: [0.0, 0.45],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Rating pill
                   Positioned(
                     top: 8,
                     right: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
+                        horizontal: 7,
+                        vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.7),
-                        borderRadius: BorderRadius.circular(8),
+                        color: isDark
+                            ? Colors.black.withOpacity(0.72)
+                            : AppTheme.lightSurfaceHigh.withOpacity(0.94),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.star, color: Colors.amber, size: 12),
-                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.star,
+                            color: AppTheme.accent(context),
+                            size: 11,
+                          ),
+                          const SizedBox(width: 3),
                           Text(
                             tvShow.voteAverage.toStringAsFixed(1),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
+                            style: AppTheme.font(
+                              color: AppTheme.textPrimary(context),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.3,
                             ),
                           ),
                         ],
@@ -79,20 +107,34 @@ class TvShowCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4.0),
-              child: Text(
-                tvShow.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  height: 1.2,
-                ),
+            // Title (uppercase, tracked)
+            Text(
+              tvShow.name.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.font(
+                color: AppTheme.textPrimary(context),
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.6,
+                height: 1.25,
               ),
             ),
+            // Year metadata
+            if (year.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                year,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.font(
+                  color: AppTheme.textSecondary(context),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w400,
+                  height: 1.35,
+                ),
+              ),
+            ],
           ],
         ),
       ),

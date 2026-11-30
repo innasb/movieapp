@@ -105,9 +105,9 @@ class _SyncCountdownOverlayState extends State<SyncCountdownOverlay>
                       height: 120,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFFE50914).withOpacity(0.2),
+                        color: const Color(0xFFD4A843).withOpacity(0.2),
                         border: Border.all(
-                          color: const Color(0xFFE50914),
+                          color: const Color(0xFFD4A843),
                           width: 3,
                         ),
                       ),
@@ -138,7 +138,7 @@ class _SyncCountdownOverlayState extends State<SyncCountdownOverlay>
                     height: 120,
                     decoration: const BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Color(0xFFE50914),
+                      color: Color(0xFFD4A843),
                     ),
                     child: Icon(icon, color: Colors.white, size: 64),
                   ),

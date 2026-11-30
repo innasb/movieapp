@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:webview_windows/webview_windows.dart' as win_web;
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/config.dart';
 import '../../core/utils/auth_service.dart';
 import '../../data/datasources/room_remote_data_source.dart';
@@ -384,7 +385,7 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
           ScaffoldMessenger.of(ctx).showSnackBar(
             SnackBar(
               content: Text(callState.error!),
-              backgroundColor: const Color(0xFFE50914),
+              backgroundColor: AppTheme.accent(ctx),
             ),
           );
         },
@@ -393,9 +394,13 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
           if (state is WatchRoomClosed) {
             ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
               content: Text(state.reason),
-              backgroundColor: const Color(0xFFE50914),
+              backgroundColor: AppTheme.accent(ctx),
             ));
-            ctx.pop();
+            if (ctx.canPop()) {
+              ctx.pop();
+            } else {
+              ctx.go('/');
+            }
           }
           // React to sync changes from other users
           if (state is WatchRoomActive) {
@@ -540,20 +545,29 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
           }
 
           // Loading / Error states
+          final accent = AppTheme.accent(ctx);
+          final textPrimary = AppTheme.textPrimary(ctx);
           return Scaffold(
-            backgroundColor: Colors.black,
+            backgroundColor: AppTheme.canvas(ctx),
             body: Center(child: state is WatchRoomError
               ? Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.error_outline, color: Color(0xFFE50914), size: 48),
+                  Icon(Icons.error_outline, color: accent, size: 48),
                   const SizedBox(height: 16),
-                  Text(state.message, style: const TextStyle(color: Colors.white70)),
+                  Text(
+                    state.message,
+                    style: AppTheme.font(color: textPrimary, fontSize: 14),
+                  ),
                   const SizedBox(height: 24),
                   ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: AppTheme.onAccent(ctx),
+                    ),
                     onPressed: () => ctx.pop(),
                     child: const Text('Go Back'),
                   ),
                 ])
-              : const CircularProgressIndicator(color: Color(0xFFE50914)),
+              : CircularProgressIndicator(color: accent),
             ),
           );
         },
@@ -565,21 +579,22 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
   Widget _buildBottomBar(BuildContext ctx, WatchRoomActive state, bool isDark) {
     final room = state.room;
     final onlineCount = room.onlineCount;
+    final accent = AppTheme.accent(ctx);
+    final barBg = isDark ? const Color(0xFF1C1C1C) : AppTheme.lightCanvas;
+    final borderColor = AppTheme.border(ctx);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1C1C1C) : Colors.grey[100],
-        border: Border(top: BorderSide(
-          color: Colors.white.withOpacity(0.08),
-        )),
+        color: barBg,
+        border: Border(top: BorderSide(color: borderColor)),
       ),
       child: Row(children: [
         // Online indicator
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: Colors.green.withOpacity(0.15),
+            color: Colors.green.withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -589,21 +604,32 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
                 shape: BoxShape.circle, color: Colors.green),
             ),
             const SizedBox(width: 6),
-            Text('$onlineCount online',
-              style: const TextStyle(color: Colors.green, fontSize: 12, fontWeight: FontWeight.w600)),
+            Text(
+              '$onlineCount in room',
+              style: AppTheme.font(
+                color: isDark ? Colors.greenAccent : Colors.green[800]!,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ]),
         ),
         const Spacer(),
 
         // Chat button
-        _barButton(Icons.chat_bubble_outline, 'Chat', () {
-          setState(() => _chatVisible = !_chatVisible);
-        }),
+        _barButton(
+          ctx,
+          _chatVisible ? Icons.chat_bubble : Icons.chat_bubble_outline,
+          'Chat',
+          () => setState(() => _chatVisible = !_chatVisible),
+          color: _chatVisible ? accent : null,
+        ),
         const SizedBox(width: 8),
 
         // Voice call
         BlocBuilder<CallCubit, CallState>(builder: (ctx, callState) {
           return _barButton(
+            ctx,
             callState.isActive ? Icons.call_end : Icons.call,
             callState.isActive ? 'End' : 'Voice',
             () {
@@ -621,59 +647,103 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
         // Video call
         BlocBuilder<CallCubit, CallState>(builder: (ctx, callState) {
           return _barButton(
-            Icons.videocam_outlined, 'Video',
+            ctx,
+            Icons.videocam_outlined,
+            'Video',
             () => ctx.read<CallCubit>().startVideoCall(widget.roomId),
           );
         }),
         const SizedBox(width: 8),
 
         // Leave
-        _barButton(Icons.exit_to_app, 'Leave', () async {
-          final leave = await _showLeaveDialog(ctx);
-          if (leave == true && ctx.mounted) {
-            ctx.read<WatchRoomCubit>().leaveRoom();
-          }
-        }, color: const Color(0xFFE50914)),
+        _barButton(
+          ctx,
+          Icons.exit_to_app,
+          'Leave',
+          () async {
+            final leave = await _showLeaveDialog(ctx);
+            if (leave == true && ctx.mounted) {
+              ctx.read<WatchRoomCubit>().leaveRoom();
+            }
+          },
+          color: accent,
+        ),
       ]),
     );
   }
 
-  Widget _barButton(IconData icon, String label, VoidCallback onTap, {Color? color}) {
+  Widget _barButton(
+    BuildContext ctx,
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    Color? color,
+  }) {
+    final iconColor = color ?? AppTheme.textPrimary(ctx);
+    final labelColor = color ?? AppTheme.textSecondary(ctx);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, color: color ?? Colors.white70, size: 22),
+          Icon(icon, color: iconColor, size: 22),
           const SizedBox(height: 2),
-          Text(label, style: TextStyle(color: color ?? Colors.white54, fontSize: 10)),
+          Text(
+            label,
+            style: AppTheme.font(
+              color: labelColor,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ]),
       ),
     );
   }
 
   Widget _buildRoomCodeBanner(BuildContext ctx, WatchRoomActive state) {
+    final isDark = AppTheme.isDark(ctx);
+    final accent = AppTheme.accent(ctx);
+    final textPrimary = AppTheme.textPrimary(ctx);
+    final textSecondary = AppTheme.textSecondary(ctx);
+    final bannerBg = isDark
+        ? const Color(0xFF1C1C1C).withValues(alpha: 0.95)
+        : const Color(0xFFFAF7F0).withValues(alpha: 0.96);
+
     return Positioned(
       top: 8, left: 16, right: 16,
       child: PointerInterceptor(
         child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: const Color(0xFF1C1C1C).withOpacity(0.95),
+          color: bannerBg,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE50914).withOpacity(0.4)),
+          border: Border.all(color: accent.withValues(alpha: 0.4)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Row(children: [
-          const Icon(Icons.share, color: Color(0xFFE50914), size: 20),
+          Icon(Icons.share, color: accent, size: 20),
           const SizedBox(width: 10),
-          Text('Room: ', style: TextStyle(color: Colors.white70, fontSize: 13)),
-          Text(state.room.roomCode,
-            style: const TextStyle(color: Colors.white, fontSize: 16,
-              fontWeight: FontWeight.bold, letterSpacing: 4)),
+          Text('Room: ', style: AppTheme.font(color: textSecondary, fontSize: 13)),
+          Text(
+            state.room.roomCode,
+            style: AppTheme.font(
+              color: textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 4,
+            ),
+          ),
           const Spacer(),
           IconButton(
-            icon: const Icon(Icons.copy, color: Colors.white54, size: 18),
+            icon: Icon(Icons.copy, color: textSecondary, size: 18),
             onPressed: () {
               Clipboard.setData(ClipboardData(text: state.room.roomCode));
               ScaffoldMessenger.of(ctx).showSnackBar(
@@ -685,7 +755,7 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
           ),
           const SizedBox(width: 8),
           IconButton(
-            icon: const Icon(Icons.share_outlined, color: Colors.white54, size: 18),
+            icon: Icon(Icons.share_outlined, color: textSecondary, size: 18),
             onPressed: () => Share.share(
               'Join my Watchy room! Code: ${state.room.roomCode}'),
             padding: EdgeInsets.zero,
@@ -693,7 +763,7 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
           ),
           const SizedBox(width: 8),
           IconButton(
-            icon: const Icon(Icons.close, color: Colors.white54, size: 18),
+            icon: Icon(Icons.close, color: textSecondary, size: 18),
             onPressed: () => setState(() => _showRoomCode = false),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
@@ -705,18 +775,24 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
   }
 
   Future<bool?> _showLeaveDialog(BuildContext ctx) {
+    final accent = AppTheme.accent(ctx);
     return showDialog<bool>(
       context: ctx,
-      builder: (c) => AlertDialog(
-        title: Text('leave_room'.tr()),
-        content: Text('leave_room_confirm'.tr()),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('cancel'.tr())),
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: Text('leave'.tr(), style: const TextStyle(color: Color(0xFFE50914))),
-          ),
-        ],
+      builder: (c) => PointerInterceptor(
+        child: AlertDialog(
+          title: Text('leave_room'.tr()),
+          content: Text('leave_room_confirm'.tr()),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text('cancel'.tr()),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text('leave'.tr(), style: TextStyle(color: accent)),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -39,9 +39,9 @@ class _ShimmerBoxState extends State<ShimmerBox>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseColor = isDark ? const Color(0xFF242424) : const Color(0xFFE0E0E0);
+    final baseColor = isDark ? const Color(0xFF242424) : const Color(0xFFE5E2DC);
     final highlightColor =
-        isDark ? const Color(0xFF3A3A3A) : const Color(0xFFF5F5F5);
+        isDark ? const Color(0xFF3A3A3A) : const Color(0xFFF6F3ED);
 
     return AnimatedBuilder(
       animation: _controller,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../../core/theme/app_theme.dart';
 import '../../injection_container.dart';
 import '../cubits/tv_shows_cubit.dart';
 import '../cubits/tv_shows_state.dart';
@@ -133,19 +134,20 @@ class _TvShowsViewState extends State<_TvShowsView> {
               )
             : Text(
                 'tv_shows'.tr().toUpperCase(),
-                style: const TextStyle(
-                  color: Color(0xFFE50914),
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 2.0,
+                style: AppTheme.font(
+                  color: AppTheme.accentText(context),
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 3.0,
+                  fontSize: 20,
                 ),
               ),
         actions: [
           IconButton(
             icon: Icon(
               _showSearch ? Icons.close : Icons.search,
-              color:
-                  Theme.of(context).iconTheme.color ??
-                  Theme.of(context).textTheme.bodyLarge?.color,
+              color: AppTheme.isDark(context)
+                  ? Colors.white70
+                  : AppTheme.lightOnSurface,
             ),
             onPressed: _toggleSearch,
           ),
@@ -153,8 +155,9 @@ class _TvShowsViewState extends State<_TvShowsView> {
             IconButton(
               icon: Icon(
                 Icons.notifications_outlined,
-                color: Theme.of(context).iconTheme.color ??
-                    Theme.of(context).textTheme.bodyLarge?.color,
+                color: AppTheme.isDark(context)
+                    ? Colors.white70
+                    : AppTheme.lightOnSurface,
               ),
               onPressed: () {
                 context.push('/notifications');
@@ -169,7 +172,7 @@ class _TvShowsViewState extends State<_TvShowsView> {
             return const HomeShimmerLoading(showChips: false);
           } else if (state is TvShowsLoaded) {
             return RefreshIndicator(
-              color: const Color(0xFFE50914),
+              color: const Color(0xFFD4A843),
               onRefresh: () async {
                 context.read<TvShowsCubit>().loadTvShowsData();
               },
@@ -311,7 +314,7 @@ class _TvShowsViewState extends State<_TvShowsView> {
                         padding: EdgeInsets.symmetric(vertical: 24),
                         child: Center(
                           child: CircularProgressIndicator(
-                            color: Color(0xFFE50914),
+                            color: Color(0xFFD4A843),
                           ),
                         ),
                       ),
@@ -337,29 +340,60 @@ class _TvShowsViewState extends State<_TvShowsView> {
 
   Widget _buildSectionTitle(BuildContext context, String title) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-      child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          color: Theme.of(context).textTheme.titleLarge?.color,
-        ),
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'CURATED SELECTION',
+            style: AppTheme.font(
+              color: AppTheme.isDark(context)
+                  ? AppTheme.steel.withOpacity(0.6)
+                  : AppTheme.lightPrimary,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 2.5,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Text(
+                title.toUpperCase(),
+                style: AppTheme.font(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textPrimary(context),
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppTheme.accent(context),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildHorizontalList(BuildContext context, List shows) {
     return SizedBox(
-      height: 280,
+      height: 290,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
         itemCount: shows.length,
         itemBuilder: (context, index) {
           final show = shows[index];
           return Container(
-            width: 150,
+            width: 140,
             margin: const EdgeInsets.only(right: 16),
             child: TvShowCard(
               tvShow: show,

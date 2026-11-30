@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../../core/theme/app_theme.dart';
 
 class MainPage extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
@@ -16,32 +17,34 @@ class MainPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
+    final isDark = AppTheme.isDark(context);
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: isDark
-                  ? Colors.black.withOpacity(0.5)
-                  : Colors.black.withOpacity(0.1),
-              blurRadius: 10,
-              offset: const Offset(0, -2),
+          color: isDark ? AppTheme.surfaceDark : AppTheme.lightSurfaceLow,
+          border: Border(
+            top: BorderSide(
+              color: AppTheme.border(context),
+              width: 1,
             ),
-          ],
+          ),
         ),
         child: BottomNavigationBar(
           currentIndex: navigationShell.currentIndex,
           onTap: _onItemTapped,
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          selectedItemColor: const Color(0xFFE50914),
-          unselectedItemColor: Colors.grey,
+          backgroundColor: Colors.transparent,
+          selectedItemColor: AppTheme.accentText(context),
+          unselectedItemColor: AppTheme.textSecondary(context),
           showSelectedLabels: true,
           showUnselectedLabels: false,
           type: BottomNavigationBarType.fixed,
           elevation: 0,
+          selectedFontSize: 11,
+          selectedLabelStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.5,
+          ),
           items: [
             BottomNavigationBarItem(
               icon: const Icon(Icons.home_outlined),

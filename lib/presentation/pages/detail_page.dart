@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../../core/theme/app_theme.dart';
 import '../../injection_container.dart';
 import '../cubits/movie_detail_cubit.dart';
 import '../cubits/movie_detail_state.dart';
@@ -23,7 +24,7 @@ class DetailPage extends StatelessWidget {
           builder: (context, state) {
             if (state is MovieDetailLoading) {
               return const Center(
-                child: CircularProgressIndicator(color: Color(0xFFE50914)),
+                child: CircularProgressIndicator(color: Color(0xFFD4A843)),
               );
             } else if (state is MovieDetailLoaded) {
               final movie = state.movie;
@@ -98,71 +99,74 @@ class DetailPage extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 24),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 56,
-                            child: ElevatedButton(
-                              onPressed: () {
-                                context.push('/player/$movieId');
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFFE50914),
-                                foregroundColor: Colors.white,
-                                elevation: 8,
-                                shadowColor: const Color(
-                                  0xFFE50914,
-                                ).withOpacity(0.5),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(Icons.play_circle_fill, size: 28),
-                                  const SizedBox(width: 12),
-                                  Text(
-                                    'play_now'.tr(),
-                                    style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 1.2,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 54,
+                                  child: ElevatedButton(
+                                    onPressed: () {
+                                      context.push('/player/$movieId');
+                                    },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppTheme.isDark(context)
+                                          ? AppTheme.goldLight
+                                          : AppTheme.lightPrimaryContainer,
+                                      foregroundColor: AppTheme.onAccent(context),
+                                      elevation: 0,
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(Icons.play_arrow, size: 24),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'play_now'.tr().toUpperCase(),
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 1.5,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 52,
-                            child: OutlinedButton(
-                              onPressed: () {
-                                context.push('/watch-together/movie/$movieId?title=${Uri.encodeComponent(movie.title)}');
-                              },
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFFE50914),
-                                side: const BorderSide(color: Color(0xFFE50914), width: 1.5),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
                                 ),
                               ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(Icons.people_alt_rounded, size: 24),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    'watch_together'.tr(),
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
+                              const SizedBox(width: 12),
+                              SizedBox(
+                                width: 54,
+                                height: 54,
+                                child: Material(
+                                  color: AppTheme.surfaceHigh(context),
+                                  shape: CircleBorder(
+                                    side: AppTheme.isDark(context)
+                                        ? BorderSide.none
+                                        : const BorderSide(
+                                            color: AppTheme.lightOutlineVariant,
+                                          ),
+                                  ),
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: () {
+                                      context.push(
+                                        '/watch-together/movie/$movieId?title=${Uri.encodeComponent(movie.title)}',
+                                      );
+                                    },
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.people_alt_rounded,
+                                        color: AppTheme.isDark(context)
+                                            ? AppTheme.goldLight
+                                            : AppTheme.lightPrimary,
+                                        size: 24,
+                                      ),
                                     ),
                                   ),
-                                ],
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                           const SizedBox(height: 32),
                           Text(

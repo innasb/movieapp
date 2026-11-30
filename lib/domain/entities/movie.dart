@@ -7,6 +7,8 @@ class Movie extends Equatable {
   final String backdropPath;
   final double voteAverage;
   final String releaseDate;
+  final String overview;
+  final int? runtime;
 
   const Movie({
     required this.id,
@@ -15,8 +17,19 @@ class Movie extends Equatable {
     required this.backdropPath,
     required this.voteAverage,
     required this.releaseDate,
+    this.overview = '',
+    this.runtime,
   });
 
   @override
-  List<Object?> get props => [id, title, posterPath, backdropPath, voteAverage, releaseDate];
+  List<Object?> get props => [
+        id,
+        title,
+        posterPath,
+        backdropPath,
+        voteAverage,
+        releaseDate,
+        overview,
+        runtime,
+      ];
 }

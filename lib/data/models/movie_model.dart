@@ -9,6 +9,8 @@ class MovieModel extends Movie {
     required super.backdropPath,
     required super.voteAverage,
     required super.releaseDate,
+    super.overview,
+    super.runtime,
   });
 
   factory MovieModel.fromJson(Map<String, dynamic> json) {
@@ -23,6 +25,21 @@ class MovieModel extends Movie {
           : '',
       voteAverage: (json['vote_average'] ?? 0.0).toDouble(),
       releaseDate: json['release_date'] ?? '',
+      overview: json['overview'] ?? '',
+      runtime: (json['runtime'] as num?)?.toInt(),
+    );
+  }
+
+  MovieModel copyWith({int? runtime}) {
+    return MovieModel(
+      id: id,
+      title: title,
+      posterPath: posterPath,
+      backdropPath: backdropPath,
+      voteAverage: voteAverage,
+      releaseDate: releaseDate,
+      overview: overview,
+      runtime: runtime ?? this.runtime,
     );
   }
 }
