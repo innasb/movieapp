@@ -23,7 +23,8 @@ import 'presentation/pages/watch_room_page.dart';
 import 'presentation/pages/splash_screen.dart';
 import 'presentation/pages/notifications_page.dart';
 
-import 'core/utils/webview_registry.dart' if (dart.library.html) 'core/utils/webview_registry_web.dart';
+import 'core/utils/webview_registry.dart'
+    if (dart.library.html) 'core/utils/webview_registry_web.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -145,8 +146,12 @@ final GoRouter _router = GoRouter(
         final sub = state.uri.queryParameters['sub'];
         final title = state.uri.queryParameters['title'];
         return WatchTogetherPage(
-          contentId: id, contentType: contentType,
-          season: s, episode: e, subOrDub: sub, contentTitle: title,
+          contentId: id,
+          contentType: contentType,
+          season: s,
+          episode: e,
+          subOrDub: sub,
+          contentTitle: title,
         );
       },
     ),
@@ -189,3 +194,4 @@ class WatchyApp extends StatelessWidget {
     );
   }
 }
+//

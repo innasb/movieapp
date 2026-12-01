@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+  </style>
+</head>
+<body>
+<!-- STITCH_SVG_START:ANIMATION_67 class="fixed inset-0 w-full h-full" --><div class="fixed inset-0 w-full h-full" id="animated-svg-ANIMATION_67" style="display:block;"><svg height="512" viewbox="0 0 512 512" width="512" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<!-- Background & Glowing Gradients -->
+<lineargradient id="bgDarkDraw" x1="0%" x2="100%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#191919"></stop>
+<stop offset="100%" stop-color="#0e0e0e"></stop>
+</lineargradient>
+<radialgradient cx="50%" cy="45%" id="drawGlow" r="65%">
+<stop offset="0%" stop-color="#f5a623" stop-opacity="0.3"></stop>
+<stop offset="60%" stop-color="#f5a623" stop-opacity="0.08"></stop>
+<stop offset="100%" stop-color="#141414" stop-opacity="0"></stop>
+</radialgradient>
+<lineargradient id="amberTraceDeep" x1="0%" x2="100%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#f7b733"></stop>
+<stop offset="100%" stop-color="#ba7b10"></stop>
+</lineargradient>
+<lineargradient id="goldTraceBright" x1="0%" x2="100%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#ffffff"></stop>
+<stop offset="40%" stop-color="#ffe699"></stop>
+<stop offset="100%" stop-color="#e5a93b"></stop>
+</lineargradient>
+<lineargradient id="amberFillDark" x1="0%" x2="100%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#c68b19"></stop>
+<stop offset="100%" stop-color="#805005"></stop>
+</lineargradient>
+<lineargradient id="goldFillBright" x1="0%" x2="100%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#ffde8a"></stop>
+<stop offset="50%" stop-color="#f7b733"></stop>
+<stop offset="100%" stop-color="#e08e0b"></stop>
+</lineargradient>
+<filter height="140%" id="drawDropShadow" width="140%" x="-20%" y="-20%">
+<fedropshadow dx="0" dy="16" flood-color="#000000" flood-opacity="0.6" stddeviation="24"></fedropshadow>
+</filter>
+<filter height="160%" id="laserGlow" width="160%" x="-30%" y="-30%">
+<fegaussianblur result="blur" stddeviation="3.5"></fegaussianblur>
+<femerge>
+<femergenode in="blur"></femergenode>
+<femergenode in="SourceGraphic"></femergenode>
+</femerge>
+</filter>
+<style>
+      /* Squircle Border Draw */
+      .squircle-draw {
+        stroke-dasharray: 1600;
+        stroke-dashoffset: 1600;
+        animation: drawSquircle 4.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes drawSquircle {
+        0% { stroke-dashoffset: 1600; opacity: 0; }
+        10% { opacity: 1; }
+        45%, 85% { stroke-dashoffset: 0; opacity: 1; }
+        95%, 100% { stroke-dashoffset: 0; opacity: 0.35; }
+      }
+
+      /* Base Chevron Path Stroke Draw */
+      .draw-chevron-base {
+        stroke-dasharray: 450;
+        stroke-dashoffset: 450;
+        animation: traceChevronBase 4.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes traceChevronBase {
+        0%, 12% { stroke-dashoffset: 450; opacity: 0; }
+        15% { opacity: 1; }
+        45%, 85% { stroke-dashoffset: 0; opacity: 1; }
+        95%, 100% { stroke-dashoffset: 0; opacity: 0.8; }
+      }
+
+      /* Base Chevron Body Reveal / Bloom */
+      .fill-chevron-base {
+        animation: bloomFillBase 4.5s ease-in-out infinite;
+      }
+      @keyframes bloomFillBase {
+        0%, 35% { opacity: 0; transform: scale(0.97); }
+        52%, 85% { opacity: 1; transform: scale(1); }
+        95%, 100% { opacity: 0; transform: scale(0.97); }
+      }
+
+      /* Leading Chevron Path Stroke Draw */
+      .draw-chevron-lead {
+        stroke-dasharray: 450;
+        stroke-dashoffset: 450;
+        animation: traceChevronLead 4.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes traceChevronLead {
+        0%, 20% { stroke-dashoffset: 450; opacity: 0; }
+        24% { opacity: 1; }
+        55%, 85% { stroke-dashoffset: 0; opacity: 1; }
+        95%, 100% { stroke-dashoffset: 0; opacity: 0.8; }
+      }
+
+      /* Leading Chevron Body Reveal & Sheen */
+      .fill-chevron-lead {
+        animation: bloomFillLead 4.5s ease-in-out infinite;
+      }
+      @keyframes bloomFillLead {
+        0%, 42% { opacity: 0; transform: scale(0.97); }
+        60%, 85% { opacity: 1; transform: scale(1); }
+        95%, 100% { opacity: 0; transform: scale(0.97); }
+      }
+
+      /* Watchy Wordmark Line Trace */
+      .wordmark-draw {
+        stroke-dasharray: 220;
+        stroke-dashoffset: 220;
+        animation: traceWordmark 4.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes traceWordmark {
+        0%, 35% { stroke-dashoffset: 220; fill-opacity: 0; opacity: 0; }
+        38% { opacity: 1; }
+        65%, 85% { stroke-dashoffset: 0; fill-opacity: 1; opacity: 1; }
+        95%, 100% { stroke-dashoffset: 0; fill-opacity: 0; opacity: 0; }
+      }
+
+      /* Ambient Light Aura Bloom */
+      .bg-glow-pulse {
+        animation: auraBreathe 4.5s ease-in-out infinite;
+      }
+      @keyframes auraBreathe {
+        0%, 20% { opacity: 0.2; transform: scale(0.9); }
+        55%, 85% { opacity: 1; transform: scale(1.08); }
+        95%, 100% { opacity: 0.2; transform: scale(0.9); }
+      }
+
+      /* Spark / Pen Laser Tip Tracking on Front Chevron */
+      .pen-spark {
+        animation: sparkFollow 4.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes sparkFollow {
+        0%, 20% { opacity: 0; transform: translate(68px, 10px) scale(0); }
+        22% { opacity: 1; transform: translate(68px, 10px) scale(1); }
+        35% { opacity: 1; transform: translate(200px, 75px) scale(1.3); }
+        48% { opacity: 1; transform: translate(68px, 141px) scale(1); }
+        55% { opacity: 1; transform: translate(68px, 10px) scale(0.8); }
+        60%, 100% { opacity: 0; transform: translate(68px, 10px) scale(0); }
+      }
+    </style>
+</defs>
+<!-- App Icon Squircle Container -->
+<rect fill="url(#bgDarkDraw)" filter="url(#drawDropShadow)" height="464" rx="108" width="464" x="24" y="24"></rect>
+<rect fill="none" height="464" rx="108" stroke="#252422" stroke-width="2" width="464" x="24" y="24"></rect>
+<!-- Animated Ambient Backlight Bloom -->
+<rect class="bg-glow-pulse" fill="url(#drawGlow)" height="464" rx="108" style="transform-origin: 256px 256px;" width="464" x="24" y="24"></rect>
+<!-- Squircle Border Stroke Draw -->
+<rect class="squircle-draw" fill="none" height="464" rx="108" stroke="#f5a623" stroke-linecap="round" stroke-opacity="0.4" stroke-width="2.5" width="464" x="24" y="24"></rect>
+<!-- Centered Double Overlapping Play Chevrons (Centered at X = 156, Y = 138) -->
+<g transform="translate(156, 138)">
+<!-- Base Chevron: Solid Gradient Fill Layer (Blooms in after stroke trace) -->
+<path class="fill-chevron-base" d="M 0 10 C 0 3.2 7.2 -1 13.2 2.3 L 132 68.3 C 137.6 71.4 137.6 79.6 132 82.7 L 13.2 148.7 C 7.2 152 0 147.8 0 141 Z" fill="url(#amberFillDark)" style="transform-origin: 66px 75px;"></path>
+<!-- Base Chevron: Animated Drawing Stroke Path -->
+<path class="draw-chevron-base" d="M 0 10 C 0 3.2 7.2 -1 13.2 2.3 L 132 68.3 C 137.6 71.4 137.6 79.6 132 82.7 L 13.2 148.7 C 7.2 152 0 147.8 0 141 Z" fill="none" filter="url(#laserGlow)" stroke="url(#amberTraceDeep)" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"></path>
+<!-- Front Overlapping Chevron: Solid Radiant Gold Fill Layer -->
+<path class="fill-chevron-lead" d="M 68 10 C 68 3.2 75.2 -1 81.2 2.3 L 200 68.3 C 205.6 71.4 205.6 79.6 200 82.7 L 81.2 148.7 C 75.2 152 68 147.8 68 141 Z" fill="url(#goldFillBright)" style="transform-origin: 134px 75px;"></path>
+<!-- Front Overlapping Chevron: Animated Drawing Stroke Path -->
+<path class="draw-chevron-lead" d="M 68 10 C 68 3.2 75.2 -1 81.2 2.3 L 200 68.3 C 205.6 71.4 205.6 79.6 200 82.7 L 81.2 148.7 C 75.2 152 68 147.8 68 141 Z" fill="none" filter="url(#laserGlow)" stroke="url(#goldTraceBright)" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5"></path>
+<!-- Specular Highlight Rim -->
+<path class="fill-chevron-lead" d="M 68 10 C 68 3.2 75.2 -1 81.2 2.3 L 200 68.3 C 205.6 71.4 205.6 79.6 200 82.7 L 81.2 148.7 C 75.2 152 68 147.8 68 141 Z" fill="none" opacity="0.65" stroke="#fff8e0" stroke-width="2"></path>
+<!-- Glowing Drawing Pen Tip Point / Spark on front chevron -->
+<circle class="pen-spark" fill="#ffffff" filter="url(#laserGlow)" r="4.5"></circle>
+</g>
+<!-- Perfectly Centered Watchy Wordmark with Animated Stroke-Draw & Fill Bloom -->
+<g class="wordmark-draw">
+<text font-family="'Plus Jakarta Sans', 'Space Grotesk', -apple-system, sans-serif" font-size="58" font-weight="800" letter-spacing="-1" text-anchor="middle" x="256" y="386">
+<tspan fill="#ffffff" stroke="#ffffff" stroke-width="1.2">watch</tspan><tspan fill="#e89a1c" stroke="#f5a623" stroke-width="1.2">y</tspan>
+</text>
+</g>
+</svg></div><!-- STITCH_SVG_END:ANIMATION_67 -->
+</body>
+</html>

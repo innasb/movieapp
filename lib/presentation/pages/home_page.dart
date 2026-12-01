@@ -162,7 +162,7 @@ class _HomeViewState extends State<_HomeView> {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 16.0),
                         child: SizedBox(
-                          height: 40,
+                          height: 48,
                           child: ListView.builder(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -172,71 +172,81 @@ class _HomeViewState extends State<_HomeView> {
                               final isSelected = state.selectedCategoryId == category.id;
                               return Padding(
                                 padding: const EdgeInsets.only(right: 8.0),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(999),
-                                    boxShadow: isSelected
-                                        ? [
-                                            BoxShadow(
-                                              color: AppTheme.accent(context)
-                                                  .withOpacity(0.25),
-                                              blurRadius: 10,
-                                              offset: const Offset(0, 2),
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                                  child: ChoiceChip(
-                                    showCheckmark: false,
-                                    label: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (isSelected) ...[
-                                          Container(
-                                            width: 6,
-                                            height: 6,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: AppTheme.onAccent(context),
+                                child: Center(
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      boxShadow: isSelected
+                                          ? [
+                                              BoxShadow(
+                                                color: AppTheme.accent(context)
+                                                    .withOpacity(0.25),
+                                                blurRadius: 10,
+                                                offset: const Offset(0, 2),
+                                              ),
+                                            ]
+                                          : null,
+                                    ),
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(999),
+                                        onTap: () {
+                                          if (!isSelected) {
+                                            context
+                                                .read<HomeCubit>()
+                                                .loadMoviesByCategory(category.id);
+                                          }
+                                        },
+                                        child: AnimatedContainer(
+                                          duration: const Duration(milliseconds: 200),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 8,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isSelected
+                                                ? AppTheme.accent(context)
+                                                : AppTheme.surface(context),
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: isSelected
+                                                  ? AppTheme.accent(context)
+                                                  : AppTheme.border(context),
                                             ),
                                           ),
-                                          const SizedBox(width: 6),
-                                        ],
-                                        Text(
-                                          category.name.toUpperCase(),
-                                          style: AppTheme.font(
-                                            color: isSelected
-                                                ? AppTheme.onAccent(context)
-                                                : AppTheme.textSecondary(context),
-                                            fontWeight: isSelected
-                                                ? FontWeight.w600
-                                                : FontWeight.w500,
-                                            fontSize: 12,
-                                            letterSpacing: 1.2,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (isSelected) ...[
+                                                Container(
+                                                  width: 6,
+                                                  height: 6,
+                                                  decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    color: AppTheme.onAccent(context),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                              ],
+                                              Text(
+                                                category.name.toUpperCase(),
+                                                style: AppTheme.font(
+                                                  color: isSelected
+                                                      ? AppTheme.onAccent(context)
+                                                      : AppTheme.textSecondary(context),
+                                                  fontWeight: isSelected
+                                                      ? FontWeight.w600
+                                                      : FontWeight.w500,
+                                                  fontSize: 12,
+                                                  letterSpacing: 1.2,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                      ],
-                                    ),
-                                    selected: isSelected,
-                                    selectedColor: AppTheme.accent(context),
-                                    backgroundColor: AppTheme.surface(context),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(999),
-                                      side: BorderSide(
-                                        color: isSelected
-                                            ? AppTheme.accent(context)
-                                            : AppTheme.border(context),
                                       ),
                                     ),
-                                    onSelected: (selected) {
-                                      if (selected) {
-                                        context.read<HomeCubit>().loadMoviesByCategory(category.id);
-                                      }
-                                    },
                                   ),
                                 ),
                               );

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:watchy/presentation/widgets/watchy_animated_logo.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -11,86 +13,61 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnim;
-  late Animation<double> _fadeAnim;
-  late Animation<double> _glowAnim;
+  late final AnimationController _loaderController;
+  late final Animation<double> _loaderFadeAnim;
+  Timer? _navTimer;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _loaderController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1600),
+      duration: const Duration(milliseconds: 1400),
     );
 
-    _scaleAnim = Tween<double>(begin: 0.6, end: 1.0).animate(
+    _loaderFadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.65, curve: Curves.easeOutBack),
+        parent: _loaderController,
+        curve: const Interval(0.3, 1.0, curve: Curves.easeOut),
       ),
     );
 
-    _fadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.5, curve: Curves.easeIn),
-      ),
-    );
+    _loaderController.forward();
 
-    _glowAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.4, 1.0, curve: Curves.easeOut),
-      ),
-    );
-
-    _controller.forward();
-
-    Timer(const Duration(milliseconds: 2800), () {
+    _navTimer = Timer(const Duration(milliseconds: 3400), () {
       if (mounted) context.go('/');
     });
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _navTimer?.cancel();
+    _loaderController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final logoSize = math.min(
+      MediaQuery.sizeOf(context).shortestSide * 0.62,
+      300.0,
+    );
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Full-screen splash image
-          AnimatedBuilder(
-            animation: _controller,
-            builder: (_, child) => Opacity(
-              opacity: _fadeAnim.value,
-              child: child,
-            ),
-            child: Image.asset(
-              'assets/images/splash_logo.png',
-              fit: BoxFit.contain,
-              alignment: Alignment.center,
-            ),
+          Center(
+            child: WatchyAnimatedLogo(size: logoSize),
           ),
-          
-          // Loading indicator at the bottom
           Positioned(
             bottom: 60,
             left: 0,
             right: 0,
             child: Center(
-              child: AnimatedBuilder(
-                animation: _glowAnim,
-                builder: (_, child) => Opacity(
-                  opacity: _glowAnim.value,
-                  child: child,
-                ),
+              child: FadeTransition(
+                opacity: _loaderFadeAnim,
                 child: SizedBox(
                   width: 120,
                   child: ClipRRect(
@@ -98,7 +75,7 @@ class _SplashScreenState extends State<SplashScreen>
                     child: const LinearProgressIndicator(
                       backgroundColor: Colors.white10,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        Color(0xFFD4A843),
+                        Color(0xFFF5A623),
                       ),
                       minHeight: 3,
                     ),
