@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/datasources/room_remote_data_source.dart';
 import '../../data/datasources/chat_remote_data_source.dart';
 import '../../core/utils/auth_service.dart';
+import '../../core/utils/error_mapper.dart';
 import '../../core/utils/server_clock.dart';
 import '../../domain/entities/watch_room.dart';
 import 'watch_room_state.dart';
@@ -16,6 +17,7 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
 
   StreamSubscription? _roomSubscription;
   StreamSubscription? _connectionSubscription;
+  StreamSubscription<LiveReactionEvent>? _reactionSubscription;
   String? _currentRoomId;
   bool _ignorePartnerDisconnect = false;
 
@@ -24,9 +26,13 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
   final String clientId = const Uuid().v4();
 
   final _reconnectController = StreamController<WatchRoom>.broadcast();
+  final _reactionController = StreamController<LiveReactionEvent>.broadcast();
 
   /// Emits the freshly fetched room after a network reconnect.
   Stream<WatchRoom> get onReconnected => _reconnectController.stream;
+
+  /// Emits live floating emoji reactions from any member in the room.
+  Stream<LiveReactionEvent> get onLiveReaction => _reactionController.stream;
 
   WatchRoomCubit({
     required RoomRemoteDataSource roomDataSource,
@@ -68,7 +74,7 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
       // Start listening to room updates
       _listenToRoom(room.roomId);
     } catch (e) {
-      emit(WatchRoomError(e.toString()));
+      emit(WatchRoomError(ErrorMapper.toUserMessage(e)));
     }
   }
 
@@ -92,7 +98,7 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
       }
     } catch (e) {
       if (!isClosed) {
-        emit(WatchRoomError(e.toString()));
+        emit(WatchRoomError(ErrorMapper.toUserMessage(e)));
       }
     }
   }
@@ -139,7 +145,7 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
         if (error.toString().contains('deleted')) {
           emit(const WatchRoomClosed(reason: 'Room has been closed.'));
         } else {
-          emit(WatchRoomError(error.toString()));
+          emit(WatchRoomError(ErrorMapper.toUserMessage(error)));
         }
       },
     );
@@ -208,6 +214,27 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
     }
     _listenToRoom(roomId);
     _watchConnection(roomId);
+    _listenToLiveReactions(roomId);
+  }
+
+  void _listenToLiveReactions(String roomId) {
+    _reactionSubscription?.cancel();
+    _reactionSubscription = _roomDataSource.listenToLiveReactions(roomId).listen(
+      (reaction) {
+        if (!isClosed && !_reactionController.isClosed) {
+          _reactionController.add(reaction);
+        }
+      },
+      onError: (_) {},
+    );
+  }
+
+  /// Send a live floating emoji reaction to everyone in the room.
+  Future<void> sendLiveReaction(String emoji) async {
+    if (_currentRoomId == null) return;
+    try {
+      await _roomDataSource.sendLiveReaction(_currentRoomId!, emoji);
+    } catch (_) {}
   }
 
   /// Re-mark ourselves online after a network drop, and notify listeners so
@@ -215,21 +242,23 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
   void _watchConnection(String roomId) {
     _connectionSubscription?.cancel();
     bool wasConnected = true;
-    _connectionSubscription =
-        _roomDataSource.connectionChanges().listen((connected) async {
-      debugPrint('[SYNC] RTDB connected=$connected');
-      if (connected && !wasConnected) {
-        debugPrint('[SYNC] reconnected -> re-registering presence & resyncing');
-        try {
-          await _roomDataSource.setMemberOnline(roomId);
-          final room = await _roomDataSource.fetchRoom(roomId);
-          _reconnectController.add(room);
-        } catch (e) {
-          debugPrint('[SYNC] reconnect resync failed: $e');
+    _connectionSubscription = _roomDataSource.connectionChanges().listen(
+      (connected) async {
+        debugPrint('[SYNC] RTDB connected=$connected');
+        if (connected && !wasConnected) {
+          debugPrint('[SYNC] reconnected -> re-registering presence & resyncing');
+          try {
+            await _roomDataSource.setMemberOnline(roomId);
+            final room = await _roomDataSource.fetchRoom(roomId);
+            _reconnectController.add(room);
+          } catch (e) {
+            debugPrint('[SYNC] reconnect resync failed: $e');
+          }
         }
-      }
-      wasConnected = connected;
-    });
+        wasConnected = connected;
+      },
+      onError: (e) => debugPrint('[SYNC] connectionChanges error: $e'),
+    );
   }
 
   /// Leave the current room.
@@ -248,6 +277,7 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
 
     _roomSubscription?.cancel();
     _connectionSubscription?.cancel();
+    _reactionSubscription?.cancel();
     _currentRoomId = null;
     if (!isClosed) {
       emit(const WatchRoomClosed(reason: 'You left the room.'));
@@ -276,7 +306,9 @@ class WatchRoomCubit extends Cubit<WatchRoomState> {
   Future<void> close() {
     _roomSubscription?.cancel();
     _connectionSubscription?.cancel();
+    _reactionSubscription?.cancel();
     _reconnectController.close();
+    _reactionController.close();
     return super.close();
   }
 }

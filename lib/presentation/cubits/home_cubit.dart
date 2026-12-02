@@ -9,6 +9,7 @@ import '../../domain/usecases/get_movies_by_category.dart';
 import '../../domain/usecases/search_movies.dart';
 import '../../domain/entities/category.dart';
 import '../../domain/entities/movie.dart';
+import '../../core/utils/error_mapper.dart';
 import 'home_state.dart';
 
 class HomeCubit extends Cubit<HomeState> {
@@ -75,7 +76,7 @@ class HomeCubit extends Cubit<HomeState> {
       );
     } catch (e, st) {
       talker.handle(e, st, 'Failed to load home data');
-      emit(HomeError(e.toString()));
+      emit(HomeError(ErrorMapper.toUserMessage(e)));
     }
   }
 
@@ -168,7 +169,7 @@ class HomeCubit extends Cubit<HomeState> {
       );
     } catch (e, st) {
       talker.handle(e, st, 'Failed to search movies');
-      emit(HomeError(e.toString()));
+      emit(HomeError(ErrorMapper.toUserMessage(e)));
     }
   }
 

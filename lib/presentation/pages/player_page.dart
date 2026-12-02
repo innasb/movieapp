@@ -25,7 +25,7 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  late final WebViewController _controller;
+  WebViewController? _controller;
   bool _isLoading = true;
   late final String _videoUrl;
 
@@ -111,46 +111,48 @@ class _PlayerPageState extends State<PlayerPage> {
       _videoUrl = '${Config.vidlinkBaseUrl}/tv/${widget.id}/${widget.season}/${widget.episode}?primaryColor=E50914&autoplay=true&nextbutton=true';
     }
 
-    late final PlatformWebViewControllerCreationParams params;
-    if (WebViewPlatform.instance is WebKitWebViewPlatform) {
-      params = WebKitWebViewControllerCreationParams(
-        allowsInlineMediaPlayback: true,
-        mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
-      );
-    } else {
-      params = const PlatformWebViewControllerCreationParams();
-    }
+    if (!kIsWeb && WebViewPlatform.instance != null) {
+      late final PlatformWebViewControllerCreationParams params;
+      if (WebViewPlatform.instance is WebKitWebViewPlatform) {
+        params = WebKitWebViewControllerCreationParams(
+          allowsInlineMediaPlayback: true,
+          mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+        );
+      } else {
+        params = const PlatformWebViewControllerCreationParams();
+      }
 
-    _controller = WebViewController.fromPlatformCreationParams(params);
+      final ctrl = WebViewController.fromPlatformCreationParams(params);
+      _controller = ctrl;
 
-    if (_controller.platform is AndroidWebViewController) {
-      AndroidWebViewController.enableDebugging(true);
-      (_controller.platform as AndroidWebViewController)
-          .setMediaPlaybackRequiresUserGesture(false);
-    }
+      if (ctrl.platform is AndroidWebViewController) {
+        AndroidWebViewController.enableDebugging(true);
+        (ctrl.platform as AndroidWebViewController)
+            .setMediaPlaybackRequiresUserGesture(false);
+      }
 
-    if (!kIsWeb) {
-      _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-      _controller.setBackgroundColor(Colors.black);
-      _controller.setNavigationDelegate(
+      ctrl.setJavaScriptMode(JavaScriptMode.unrestricted);
+      ctrl.setBackgroundColor(Colors.black);
+      ctrl.setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (request) {
             // Block navigations to ad / external domains
             if (_isAllowedUrl(request.url)) {
               return NavigationDecision.navigate;
             }
-            debugPrint('⛔ Blocked ad navigation: \${request.url}');
+            debugPrint('⛔ Blocked ad navigation: ${request.url}');
             return NavigationDecision.prevent;
           },
           onPageFinished: (_) {
             // Inject ad-blocker & UI enhancer script after every page load
-            _controller.runJavaScript(_adBlockScript);
-            if (_isLoading) {
+            ctrl.runJavaScript(_adBlockScript).catchError((_) {});
+            if (_isLoading && mounted) {
               setState(() => _isLoading = false);
             }
           },
         ),
       );
+      ctrl.loadRequest(Uri.parse(_videoUrl));
     } else {
       if (_isLoading && mounted) {
         Future.microtask(() {
@@ -158,15 +160,12 @@ class _PlayerPageState extends State<PlayerPage> {
         });
       }
     }
-
-    if (!kIsWeb) {
-      _controller.loadRequest(Uri.parse(_videoUrl));
-    }
   }
 
   Future<bool> _onWillPop() async {
-    if (await _controller.canGoBack()) {
-      await _controller.goBack();
+    final ctrl = _controller;
+    if (ctrl != null && await ctrl.canGoBack()) {
+      await ctrl.goBack();
       return false; // Don't pop the route
     }
     return true; // Pop the route (go back to details)
@@ -190,8 +189,39 @@ class _PlayerPageState extends State<PlayerPage> {
             children: [
               if (kIsWeb)
                 buildWebPlayer(_videoUrl)
+              else if (_controller != null)
+                WebViewWidget(controller: _controller!)
               else
-                WebViewWidget(controller: _controller),
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.tv_off_rounded,
+                          color: Colors.white54,
+                          size: 48,
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Embedded player is not supported on this platform.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white70, fontSize: 15),
+                        ),
+                        const SizedBox(height: 16),
+                        OutlinedButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white38),
+                          ),
+                          child: const Text('Go Back'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               if (_isLoading)
                 const Center(
                   child: CircularProgressIndicator(color: Colors.white),

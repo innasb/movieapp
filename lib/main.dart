@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -30,9 +31,45 @@ final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    debugPrint('FlutterError: ${details.exceptionAsString()}');
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('Uncaught async error: $error\n$stack');
+    return true;
+  };
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Material(
+      color: const Color(0xFF141414),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(Icons.error_outline, color: Color(0xFFD4A843), size: 48),
+              SizedBox(height: 12),
+              Text(
+                'Something went wrong while displaying this screen.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white, fontSize: 15),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  };
+
   registerWebViewWeb();
   await EasyLocalization.ensureInitialized();
-  await dotenv.load(fileName: ".env");
+  try {
+    await dotenv.load(fileName: ".env");
+  } catch (e) {
+    debugPrint('Failed to load .env: $e');
+  }
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
@@ -41,7 +78,11 @@ void main() async {
     debugPrint('Firebase already initialized: $e');
   }
   await di.init();
-  await di.sl<NotificationService>().init();
+  try {
+    await di.sl<NotificationService>().init();
+  } catch (e) {
+    debugPrint('NotificationService init failed: $e');
+  }
 
   runApp(
     EasyLocalization(
@@ -139,8 +180,8 @@ final GoRouter _router = GoRouter(
       path: '/watch-together/:contentType/:id',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (context, state) {
-        final contentType = state.pathParameters['contentType']!;
-        final id = int.parse(state.pathParameters['id']!);
+        final contentType = state.pathParameters['contentType'] ?? 'movie';
+        final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
         final s = int.tryParse(state.uri.queryParameters['s'] ?? '');
         final e = int.tryParse(state.uri.queryParameters['e'] ?? '');
         final sub = state.uri.queryParameters['sub'];

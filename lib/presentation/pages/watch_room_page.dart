@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -14,20 +15,25 @@ import 'package:webview_windows/webview_windows.dart' as win_web;
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/config.dart';
 import '../../core/utils/auth_service.dart';
+import '../../core/utils/ringtone.dart';
 import '../../data/datasources/room_remote_data_source.dart';
 import '../../data/datasources/chat_remote_data_source.dart';
 import '../cubits/watch_room_cubit.dart';
 import '../cubits/watch_room_state.dart';
 import '../cubits/chat_cubit.dart';
+import '../cubits/chat_state.dart';
 import '../cubits/call_cubit.dart';
 import '../cubits/call_state.dart';
 import '../widgets/chat_panel.dart';
 import '../widgets/call_controls.dart';
 import '../widgets/disconnect_overlay.dart';
+import '../widgets/floating_reactions_overlay.dart';
+import '../widgets/mini_chat_overlay.dart';
 import '../widgets/web_player.dart';
 import '../sync/sync_player.dart';
 import '../sync/mobile_sync_player.dart';
 import '../sync/playback_sync_engine.dart';
+import '../../domain/entities/chat_message.dart';
 import '../../domain/entities/watch_room.dart';
 
 class WatchRoomPage extends StatefulWidget {
@@ -44,13 +50,21 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
   bool _isWinWebInitialized = false;
   bool _isLoading = true;
   bool _chatVisible = false;
+  bool _showReactionBar = false;
+  bool _isFullscreen = false;
+  bool _ignoringNextHide = false;
+  DateTime? _lastFsEnterAt;
   bool _showRoomCode = true;
+  int _unreadCount = 0;
+  bool _chatInitialized = false;
+  final Set<String> _seenMessageIds = {};
 
   // Sync tracking
   SyncPlayer? _webSyncPlayer;
   SyncPlayer? _mobileSyncPlayer;
   PlaybackSyncEngine? _syncEngine;
   StreamSubscription<WatchRoom>? _reconnectSub;
+  StreamSubscription<bool>? _webFsSub;
 
   // Pending state to init sync engine once WebView page is loaded on mobile
   WatchRoomActive? _pendingInitState;
@@ -59,6 +73,11 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
   @override
   void dispose() {
+    if (_isFullscreen) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      exitWebFullscreen();
+    }
+    _webFsSub?.cancel();
     _reconnectSub?.cancel();
     _syncEngine?.dispose();
     _webSyncPlayer?.dispose();
@@ -66,18 +85,36 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     super.dispose();
   }
 
+  void _toggleFullscreen() {
+    setState(() => _isFullscreen = !_isFullscreen);
+    SystemChrome.setEnabledSystemUIMode(
+      _isFullscreen ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+  }
+
   static const _allowedHosts = [
-    'vidlink.pro', 'vidplay.online', 'vidplay.site',
-    'dokicloud.one', 'rabbitstream.net', 'megacloud.tv',
-    'rapid-cloud.co', 'multiembed.mov', 'embedsu.com',
+    'vidlink.pro',
+    'vidplay.online',
+    'vidplay.site',
+    'dokicloud.one',
+    'rabbitstream.net',
+    'megacloud.tv',
+    'rapid-cloud.co',
+    'multiembed.mov',
+    'embedsu.com',
   ];
 
   bool _isAllowedUrl(String url) {
     try {
       final uri = Uri.parse(url);
-      if (['about', 'javascript', 'data', 'blob'].contains(uri.scheme)) return true;
-      return _allowedHosts.any((h) => uri.host == h || uri.host.endsWith('.$h'));
-    } catch (_) { return false; }
+      if (['about', 'javascript', 'data', 'blob'].contains(uri.scheme))
+        return true;
+      return _allowedHosts.any(
+        (h) => uri.host == h || uri.host.endsWith('.$h'),
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   void _initWebView(String videoUrl) {
@@ -108,8 +145,37 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
     if (_webCtrl.platform is AndroidWebViewController) {
       AndroidWebViewController.enableDebugging(true);
-      (_webCtrl.platform as AndroidWebViewController)
-          .setMediaPlaybackRequiresUserGesture(false);
+      final androidCtrl = _webCtrl.platform as AndroidWebViewController;
+      androidCtrl.setMediaPlaybackRequiresUserGesture(false);
+      androidCtrl.setCustomWidgetCallbacks(
+        onShowCustomWidget: (Widget customView, OnHideCustomWidgetCallback cb) {
+          if (!mounted) return;
+          // Dismiss the native SurfaceView fullscreen after it finishes
+          // attaching so the inline WebView expands edge-to-edge and Flutter
+          // overlays (floating chat & reactions) stay visible on top.
+          _ignoringNextHide = true;
+          _lastFsEnterAt = DateTime.now();
+          Future.delayed(const Duration(milliseconds: 50), cb);
+          setState(() => _isFullscreen = !_isFullscreen);
+          SystemChrome.setEnabledSystemUIMode(
+            _isFullscreen
+                ? SystemUiMode.immersiveSticky
+                : SystemUiMode.edgeToEdge,
+          );
+        },
+        onHideCustomWidget: () {
+          if (_ignoringNextHide ||
+              (_lastFsEnterAt != null &&
+                  DateTime.now().difference(_lastFsEnterAt!).inMilliseconds <
+                      800)) {
+            _ignoringNextHide = false;
+            return;
+          }
+          if (!mounted) return;
+          setState(() => _isFullscreen = false);
+          SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        },
+      );
     }
 
     _webCtrl.setJavaScriptMode(JavaScriptMode.unrestricted);
@@ -117,30 +183,53 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     _webCtrl.addJavaScriptChannel(
       'WatchySync',
       onMessageReceived: (msg) {
+        try {
+          final decoded = jsonDecode(msg.message);
+          if (decoded is Map && decoded['type'] == 'FULLSCREEN') {
+            final active = decoded['active'] == true;
+            if (!active &&
+                _lastFsEnterAt != null &&
+                DateTime.now().difference(_lastFsEnterAt!).inMilliseconds <
+                    800) {
+              return;
+            }
+            if (mounted && _isFullscreen != active) {
+              if (active) _lastFsEnterAt = DateTime.now();
+              setState(() => _isFullscreen = active);
+              SystemChrome.setEnabledSystemUIMode(
+                active ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+              );
+            }
+            return;
+          }
+        } catch (_) {}
         final p = _mobileSyncPlayer;
         if (p is MobileSyncPlayer) {
           p.handleJsMessage(msg.message);
         }
       },
     );
-    _webCtrl.setNavigationDelegate(NavigationDelegate(
-      onNavigationRequest: (req) {
-        if (_isAllowedUrl(req.url)) {
-          if (req.isMainFrame && !_isAllowedUrl(req.url)) return NavigationDecision.prevent; // Redundant but explicit
-          return NavigationDecision.navigate;
-        }
-        
-        debugPrint('⛔ Blocked ad navigation: \${req.url}');
-        return NavigationDecision.prevent;
-      },
-      onPageFinished: (_) {
-        _webCtrl.runJavaScript(_playerCss);
-        _webCtrl.runJavaScript(_mobileSyncBridgeJs);
-        if (_isLoading && mounted) setState(() => _isLoading = false);
-        // Now that the WebView has a page loaded, init the sync engine
-        _initMobileSyncIfPending();
-      },
-    ));
+    _webCtrl.setNavigationDelegate(
+      NavigationDelegate(
+        onNavigationRequest: (req) {
+          if (_isAllowedUrl(req.url)) {
+            if (req.isMainFrame && !_isAllowedUrl(req.url))
+              return NavigationDecision.prevent; // Redundant but explicit
+            return NavigationDecision.navigate;
+          }
+
+          debugPrint('⛔ Blocked ad navigation: \${req.url}');
+          return NavigationDecision.prevent;
+        },
+        onPageFinished: (_) {
+          _webCtrl.runJavaScript(_playerCss).catchError((_) {});
+          _webCtrl.runJavaScript(_mobileSyncBridgeJs).catchError((_) {});
+          if (_isLoading && mounted) setState(() => _isLoading = false);
+          // Now that the WebView has a page loaded, init the sync engine
+          _initMobileSyncIfPending();
+        },
+      ),
+    );
     _webCtrl.loadRequest(Uri.parse(videoUrl));
   }
 
@@ -149,10 +238,10 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
       await _winWebCtrl.initialize();
       await _winWebCtrl.setBackgroundColor(Colors.black);
       await _winWebCtrl.loadUrl(videoUrl);
-      
+
       // Inject CSS
       await _winWebCtrl.addScriptToExecuteOnDocumentCreated(_playerCss);
-      
+
       if (mounted) {
         setState(() {
           _isWinWebInitialized = true;
@@ -168,9 +257,16 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
   /// Called once the mobile WebView finishes loading – we can now safely inject
   /// JS to poll and control the `<video>` element.
   void _initMobileSyncIfPending() {
-    if (_pendingInitCtx == null || _pendingInitState == null || _pendingInitUrl == null) return;
+    if (_pendingInitCtx == null ||
+        _pendingInitState == null ||
+        _pendingInitUrl == null)
+      return;
     if (_syncEngine != null) return; // already created
-    _ensureSyncInitialized(_pendingInitCtx!, _pendingInitState!, _pendingInitUrl!);
+    _ensureSyncInitialized(
+      _pendingInitCtx!,
+      _pendingInitState!,
+      _pendingInitUrl!,
+    );
     _pendingInitCtx = null;
     _pendingInitState = null;
     _pendingInitUrl = null;
@@ -207,6 +303,16 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     (function() {
       if (window.__watchySyncInstalled) return;
       window.__watchySyncInstalled = true;
+      function notifyFs() {
+        try {
+          var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+          if (window.WatchySync) {
+            window.WatchySync.postMessage(JSON.stringify({type: 'FULLSCREEN', active: isFs}));
+          }
+        } catch(e) {}
+      }
+      document.addEventListener('fullscreenchange', notifyFs);
+      document.addEventListener('webkitfullscreenchange', notifyFs);
       window.addEventListener('message', function(e) {
         try {
           var data = e.data;
@@ -230,7 +336,11 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     }
   }
 
-  void _ensureSyncInitialized(BuildContext ctx, WatchRoomActive state, String baseUrl) {
+  void _ensureSyncInitialized(
+    BuildContext ctx,
+    WatchRoomActive state,
+    String baseUrl,
+  ) {
     if (_syncEngine != null) return;
     final roomCubit = ctx.read<WatchRoomCubit>();
 
@@ -238,6 +348,12 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     if (kIsWeb) {
       player = createWebSyncPlayer(baseUrl, roomKey: widget.roomId);
       _webSyncPlayer = player;
+      _webFsSub?.cancel();
+      _webFsSub = watchWebFullscreenChanges(player).listen((fs) {
+        if (mounted && _isFullscreen != fs) {
+          setState(() => _isFullscreen = fs);
+        }
+      });
     } else {
       player = MobileSyncPlayer(
         controller: _webCtrl,
@@ -260,17 +376,14 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     _syncEngine = PlaybackSyncEngine(
       player: player,
       localClientId: roomCubit.clientId,
-      onBroadcastState: ({
-        required bool isPlaying,
-        int? positionMs,
-        String reason = 'user',
-      }) {
-        return roomCubit.updatePlayback(
-          isPlaying: isPlaying,
-          positionMs: positionMs,
-          reason: reason,
-        );
-      },
+      onBroadcastState:
+          ({required bool isPlaying, int? positionMs, String reason = 'user'}) {
+            return roomCubit.updatePlayback(
+              isPlaying: isPlaying,
+              positionMs: positionMs,
+              reason: reason,
+            );
+          },
       onBufferingChanged: (buffering) => roomCubit.setBuffering(buffering),
     );
 
@@ -298,9 +411,9 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     // Fallback if engine isn't ready yet (shouldn't normally happen)
     final newIsPlaying = !state.room.playbackState.isPlaying;
     ctx.read<WatchRoomCubit>().updatePlayback(
-          isPlaying: newIsPlaying,
-          reason: newIsPlaying ? 'play' : 'pause',
-        );
+      isPlaying: newIsPlaying,
+      reason: newIsPlaying ? 'play' : 'pause',
+    );
     _executePlayPause(newIsPlaying);
   }
 
@@ -370,208 +483,335 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
     return MultiBlocProvider(
       providers: [
-        BlocProvider(create: (_) => WatchRoomCubit(
-          roomDataSource: RoomRemoteDataSource(),
-          chatDataSource: ChatRemoteDataSource(),
-        )..listenToExistingRoom(widget.roomId)),
-        BlocProvider(create: (_) => ChatCubit(
-          chatDataSource: ChatRemoteDataSource(),
-        )..listenToChat(widget.roomId)),
+        BlocProvider(
+          create: (_) => WatchRoomCubit(
+            roomDataSource: RoomRemoteDataSource(),
+            chatDataSource: ChatRemoteDataSource(),
+          )..listenToExistingRoom(widget.roomId),
+        ),
+        BlocProvider(
+          create: (_) =>
+              ChatCubit(chatDataSource: ChatRemoteDataSource())
+                ..listenToChat(widget.roomId),
+        ),
         BlocProvider(create: (_) => CallCubit()..initForRoom(widget.roomId)),
       ],
-      child: BlocListener<CallCubit, CallState>(
-        listenWhen: (prev, curr) => curr.error != null && curr.error != prev.error,
-        listener: (ctx, callState) {
-          ScaffoldMessenger.of(ctx).showSnackBar(
-            SnackBar(
-              content: Text(callState.error!),
-              backgroundColor: AppTheme.accent(ctx),
-            ),
-          );
-        },
-        child: BlocConsumer<WatchRoomCubit, WatchRoomState>(
-        listener: (ctx, state) {
-          if (state is WatchRoomClosed) {
-            ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
-              content: Text(state.reason),
-              backgroundColor: AppTheme.accent(ctx),
-            ));
-            if (ctx.canPop()) {
-              ctx.pop();
-            } else {
-              ctx.go('/');
-            }
-          }
-          // React to sync changes from other users
-          if (state is WatchRoomActive) {
-            _onSyncStateChanged(state);
-          }
-        },
-        builder: (ctx, state) {
-          if (state is WatchRoomActive) {
-            final url = _buildVideoUrl(state);
-            if (kIsWeb) {
-              _ensureSyncInitialized(ctx, state, url);
-            } else {
-              // On mobile, store the pending state so the sync engine is
-              // initialised once the WebView has loaded the page (onPageFinished).
-              _pendingInitState = state;
-              _pendingInitUrl = url;
-              _pendingInitCtx = ctx;
-            }
-            // Init WebView once we have room data
-            if (_isLoading) {
-              _initWebView(url);
-            }
-            final bufferingUsers =
-                state.room.bufferingMembers(exceptUid: AuthService.currentUid);
-
-            return PopScope(
-              canPop: false,
-              onPopInvokedWithResult: (didPop, _) async {
-                if (didPop) return;
-                final leave = await _showLeaveDialog(ctx);
-                if (leave == true && ctx.mounted) {
-                  ctx.read<WatchRoomCubit>().leaveRoom();
-                }
-              },
-              child: Scaffold(
-                backgroundColor: Colors.black,
-                body: SafeArea(
-                  child: Stack(children: [
-                    // Player
-                    Column(children: [
-                      Expanded(
-                        child: kIsWeb 
-                          ? (_webSyncPlayer != null
-                              ? buildSyncWebPlayerWidget(_webSyncPlayer!)
-                              : buildWebPlayer(url))
-                          : defaultTargetPlatform == TargetPlatform.windows
-                              ? _isWinWebInitialized
-                                  ? win_web.Webview(_winWebCtrl)
-                                  : const Center(child: Padding(
-                                      padding: EdgeInsets.all(16.0),
-                                      child: Text('WebView2 runtime is missing or failed to initialize.\\nVideo playback is not supported.\\nYou can still use chat and voice/video calling!', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
-                                    ))
-                              : WebViewWidget(controller: _webCtrl),
-                      ),
-                      _buildBottomBar(ctx, state, isDark),
-                    ]),
-
-                    // Loading
-                    if (_isLoading)
-                      const Center(child: CircularProgressIndicator(color: Colors.white)),
-
-                    // Room code banner
-                    if (_showRoomCode)
-                      _buildRoomCodeBanner(ctx, state),
-
-                    // Disconnect overlay
-                    if (state.partnerDisconnected)
-                      Positioned.fill(
-                        child: PointerInterceptor(
-                          child: DisconnectOverlay(
-                            message: state.disconnectMessage ?? 'Partner disconnected...',
-                            onContinueAlone: () =>
-                                ctx.read<WatchRoomCubit>().continueWatchingAlone(),
-                          ),
-                        ),
-                      ),
-
-                    // Buffering indicator ("Waiting for X...")
-                    if (bufferingUsers.isNotEmpty)
-                      Positioned(
-                        bottom: 72,
-                        left: 0,
-                        right: 0,
-                        child: Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.85),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                  color: Colors.amber.withOpacity(0.6)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.amber,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Waiting for ${bufferingUsers.map((m) => m.displayName).join(', ')}...',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // Chat panel (positioned above the bottom bar so the Chat toggle
-                    // button remains accessible too)
-                    if (_chatVisible)
-                      Positioned(
-                        bottom: 58,
-                        left: 0,
-                        right: 0,
-                        height: MediaQuery.of(ctx).size.height * 0.45,
-                        child: ChatPanel(
-                          roomId: widget.roomId,
-                          onClose: () => setState(() => _chatVisible = false),
-                        ),
-                      ),
-                      
-                    // Call Controls
-                    CallControls(roomId: widget.roomId),
-
-
-                  ]),
+      child: MultiBlocListener(
+        listeners: [
+          BlocListener<CallCubit, CallState>(
+            listenWhen: (prev, curr) =>
+                curr.error != null && curr.error != prev.error,
+            listener: (ctx, callState) {
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                SnackBar(
+                  content: Text(callState.error!),
+                  backgroundColor: AppTheme.accent(ctx),
                 ),
+              );
+            },
+          ),
+          BlocListener<ChatCubit, ChatState>(
+            listener: (ctx, chatState) {
+              if (chatState is! ChatLoaded) return;
+              if (!_chatInitialized) {
+                _chatInitialized = true;
+                for (final m in chatState.messages) {
+                  _seenMessageIds.add(m.id);
+                }
+                return;
+              }
+              final myUid = AuthService.currentUid;
+              int newIncoming = 0;
+              for (final m in chatState.messages) {
+                if (_seenMessageIds.add(m.id) &&
+                    !m.isSystem &&
+                    m.senderUid != myUid) {
+                  newIncoming++;
+                }
+              }
+              if (newIncoming > 0 && !_chatVisible) {
+                setState(() => _unreadCount += newIncoming);
+                playMessageSound();
+                HapticFeedback.lightImpact().catchError((_) {});
+              }
+            },
+          ),
+        ],
+        child: BlocConsumer<WatchRoomCubit, WatchRoomState>(
+          listener: (ctx, state) {
+            if (state is WatchRoomClosed) {
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                SnackBar(
+                  content: Text(state.reason),
+                  backgroundColor: AppTheme.accent(ctx),
+                ),
+              );
+              if (ctx.canPop()) {
+                ctx.pop();
+              } else {
+                ctx.go('/');
+              }
+            }
+            // React to sync changes from other users
+            if (state is WatchRoomActive) {
+              _onSyncStateChanged(state);
+            }
+          },
+          builder: (ctx, state) {
+            if (state is WatchRoomActive) {
+              final url = _buildVideoUrl(state);
+              if (kIsWeb) {
+                _ensureSyncInitialized(ctx, state, url);
+              } else {
+                // On mobile, store the pending state so the sync engine is
+                // initialised once the WebView has loaded the page (onPageFinished).
+                _pendingInitState = state;
+                _pendingInitUrl = url;
+                _pendingInitCtx = ctx;
+              }
+              // Init WebView once we have room data
+              if (_isLoading) {
+                _initWebView(url);
+              }
+              final bufferingUsers = state.room.bufferingMembers(
+                exceptUid: AuthService.currentUid,
+              );
+
+              return PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (didPop, _) async {
+                  if (didPop) return;
+                  final leave = await _showLeaveDialog(ctx);
+                  if (leave == true && ctx.mounted) {
+                    ctx.read<WatchRoomCubit>().leaveRoom();
+                  }
+                },
+                child: Scaffold(
+                  backgroundColor: Colors.black,
+                  body: SafeArea(
+                    top: !_isFullscreen,
+                    bottom: !_isFullscreen,
+                    left: !_isFullscreen,
+                    right: !_isFullscreen,
+                    child: Stack(
+                      children: [
+                        // Player
+                        Column(
+                          children: [
+                            Expanded(
+                              child: kIsWeb
+                                  ? (_webSyncPlayer != null
+                                        ? buildSyncWebPlayerWidget(
+                                            _webSyncPlayer!,
+                                          )
+                                        : buildWebPlayer(url))
+                                  : defaultTargetPlatform ==
+                                        TargetPlatform.windows
+                                  ? _isWinWebInitialized
+                                        ? win_web.Webview(_winWebCtrl)
+                                        : const Center(
+                                            child: Padding(
+                                              padding: EdgeInsets.all(16.0),
+                                              child: Text(
+                                                'WebView2 runtime is missing or failed to initialize.\\nVideo playback is not supported.\\nYou can still use chat and voice/video calling!',
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                  color: Colors.white70,
+                                                ),
+                                              ),
+                                            ),
+                                          )
+                                  : WebViewWidget(controller: _webCtrl),
+                            ),
+                            if (!_isFullscreen)
+                              _buildBottomBar(ctx, state, isDark),
+                          ],
+                        ),
+
+                        // Loading
+                        if (_isLoading)
+                          const Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                            ),
+                          ),
+
+                        // Room code banner
+                        if (_showRoomCode && !_isFullscreen)
+                          _buildRoomCodeBanner(ctx, state),
+
+                        // Disconnect overlay
+                        if (state.partnerDisconnected)
+                          Positioned.fill(
+                            child: PointerInterceptor(
+                              child: DisconnectOverlay(
+                                message:
+                                    state.disconnectMessage ??
+                                    'Partner disconnected...',
+                                onContinueAlone: () => ctx
+                                    .read<WatchRoomCubit>()
+                                    .continueWatchingAlone(),
+                              ),
+                            ),
+                          ),
+
+                        // Buffering indicator ("Waiting for X...")
+                        if (bufferingUsers.isNotEmpty)
+                          Positioned(
+                            bottom: 72,
+                            left: 0,
+                            right: 0,
+                            child: Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(0.85),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: Colors.amber.withOpacity(0.6),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.amber,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'Waiting for ${bufferingUsers.map((m) => m.displayName).join(', ')}...',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+
+                        // Live Floating Emoji Reactions Overlay
+                        Positioned.fill(
+                          child: FloatingReactionsOverlay(
+                            reactions: ctx
+                                .read<WatchRoomCubit>()
+                                .onLiveReaction,
+                          ),
+                        ),
+
+                        // Auto-fade Mini Chat Overlay (visible in normal AND fullscreen modes)
+                        if (!_chatVisible)
+                          Positioned(
+                            bottom: _isFullscreen
+                                ? 18
+                                : (_showReactionBar ? 116 : 66),
+                            left: 12,
+                            child: BlocBuilder<ChatCubit, ChatState>(
+                              builder: (_, chatState) {
+                                final msgs = chatState is ChatLoaded
+                                    ? chatState.messages
+                                    : const <ChatMessage>[];
+                                return MiniChatOverlay(
+                                  messages: msgs,
+                                  onTapOpenChat: () => setState(() {
+                                    _chatVisible = true;
+                                    _unreadCount = 0;
+                                  }),
+                                );
+                              },
+                            ),
+                          ),
+
+                        // Quick Live Reaction Bar
+                        if (_showReactionBar && !_chatVisible)
+                          Positioned(
+                            bottom: _isFullscreen ? 68 : 66,
+                            right: 12,
+                            child: PointerInterceptor(
+                              child: _buildLiveReactionBar(ctx),
+                            ),
+                          ),
+
+                        // Fullscreen floating mini controls (React / Chat / Exit)
+                        if (_isFullscreen && !_chatVisible)
+                          Positioned(
+                            bottom: 16,
+                            right: 16,
+                            child: PointerInterceptor(
+                              child: _buildFullscreenPill(ctx),
+                            ),
+                          ),
+
+                        // Chat panel (positioned above the bottom bar so the Chat toggle
+                        // button remains accessible too)
+                        if (_chatVisible)
+                          Positioned(
+                            bottom: _isFullscreen ? 0 : 58,
+                            left: 0,
+                            right: 0,
+                            height: MediaQuery.of(ctx).size.height *
+                                (_isFullscreen ? 0.55 : 0.45),
+                            child: ChatPanel(
+                              roomId: widget.roomId,
+                              onClose: () =>
+                                  setState(() => _chatVisible = false),
+                            ),
+                          ),
+
+                        // Call Controls
+                        CallControls(roomId: widget.roomId),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            // Loading / Error states
+            final accent = AppTheme.accent(ctx);
+            final textPrimary = AppTheme.textPrimary(ctx);
+            return Scaffold(
+              backgroundColor: AppTheme.canvas(ctx),
+              body: Center(
+                child: state is WatchRoomError
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.error_outline, color: accent, size: 48),
+                          const SizedBox(height: 16),
+                          Text(
+                            state.message,
+                            style: AppTheme.font(
+                              color: textPrimary,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: accent,
+                              foregroundColor: AppTheme.onAccent(ctx),
+                            ),
+                            onPressed: () => ctx.pop(),
+                            child: const Text('Go Back'),
+                          ),
+                        ],
+                      )
+                    : CircularProgressIndicator(color: accent),
               ),
             );
-          }
-
-          // Loading / Error states
-          final accent = AppTheme.accent(ctx);
-          final textPrimary = AppTheme.textPrimary(ctx);
-          return Scaffold(
-            backgroundColor: AppTheme.canvas(ctx),
-            body: Center(child: state is WatchRoomError
-              ? Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.error_outline, color: accent, size: 48),
-                  const SizedBox(height: 16),
-                  Text(
-                    state.message,
-                    style: AppTheme.font(color: textPrimary, fontSize: 14),
-                  ),
-                  const SizedBox(height: 24),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: AppTheme.onAccent(ctx),
-                    ),
-                    onPressed: () => ctx.pop(),
-                    child: const Text('Go Back'),
-                  ),
-                ])
-              : CircularProgressIndicator(color: accent),
-            ),
-          );
-        },
-      ),
+          },
+        ),
       ),
     );
   }
@@ -589,86 +829,109 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
         color: barBg,
         border: Border(top: BorderSide(color: borderColor)),
       ),
-      child: Row(children: [
-        // Online indicator
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.green.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(20),
+      child: Row(
+        children: [
+          // Online indicator
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.green.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.green,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '$onlineCount in room',
+                  style: AppTheme.font(
+                    color: isDark ? Colors.greenAccent : Colors.green[800]!,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 8, height: 8,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle, color: Colors.green),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              '$onlineCount in room',
-              style: AppTheme.font(
-                color: isDark ? Colors.greenAccent : Colors.green[800]!,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ]),
-        ),
-        const Spacer(),
+          const Spacer(),
 
-        // Chat button
-        _barButton(
-          ctx,
-          _chatVisible ? Icons.chat_bubble : Icons.chat_bubble_outline,
-          'Chat',
-          () => setState(() => _chatVisible = !_chatVisible),
-          color: _chatVisible ? accent : null,
-        ),
-        const SizedBox(width: 8),
-
-        // Voice call
-        BlocBuilder<CallCubit, CallState>(builder: (ctx, callState) {
-          return _barButton(
+          // Live Reaction toggle
+          _barButton(
             ctx,
-            callState.isActive ? Icons.call_end : Icons.call,
-            callState.isActive ? 'End' : 'Voice',
-            () {
-              if (callState.isActive) {
-                ctx.read<CallCubit>().endCall();
-              } else {
-                ctx.read<CallCubit>().startVoiceCall(widget.roomId);
+            Icons.add_reaction_outlined,
+            'React',
+            () => setState(() => _showReactionBar = !_showReactionBar),
+            color: _showReactionBar ? accent : null,
+          ),
+          const SizedBox(width: 4),
+
+          // Chat button
+          _barButton(
+            ctx,
+            _chatVisible ? Icons.chat_bubble : Icons.chat_bubble_outline,
+            'Chat',
+            () => setState(() {
+              _chatVisible = !_chatVisible;
+              if (_chatVisible) {
+                _unreadCount = 0;
+                _showReactionBar = false;
               }
+            }),
+            color: _chatVisible ? accent : null,
+            badgeCount: _chatVisible ? 0 : _unreadCount,
+          ),
+          const SizedBox(width: 4),
+
+          // Voice call
+          BlocBuilder<CallCubit, CallState>(
+            builder: (ctx, callState) {
+              return _barButton(
+                ctx,
+                callState.isActive ? Icons.call_end : Icons.call,
+                callState.isActive ? 'End' : 'Voice',
+                () {
+                  if (callState.isActive) {
+                    ctx.read<CallCubit>().endCall();
+                  } else {
+                    ctx.read<CallCubit>().startVoiceCall(widget.roomId);
+                  }
+                },
+                color: callState.isActive ? Colors.red : null,
+              );
             },
-            color: callState.isActive ? Colors.red : null,
-          );
-        }),
-        const SizedBox(width: 8),
+          ),
+          const SizedBox(width: 8),
 
-        // Video call
-        BlocBuilder<CallCubit, CallState>(builder: (ctx, callState) {
-          return _barButton(
-            ctx,
-            Icons.videocam_outlined,
-            'Video',
-            () => ctx.read<CallCubit>().startVideoCall(widget.roomId),
-          );
-        }),
-        const SizedBox(width: 8),
+          // Video call
+          BlocBuilder<CallCubit, CallState>(
+            builder: (ctx, callState) {
+              return _barButton(
+                ctx,
+                Icons.videocam_outlined,
+                'Video',
+                () => ctx.read<CallCubit>().startVideoCall(widget.roomId),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
 
-        // Leave
-        _barButton(
-          ctx,
-          Icons.exit_to_app,
-          'Leave',
-          () async {
+          // Leave
+          _barButton(ctx, Icons.exit_to_app, 'Leave', () async {
             final leave = await _showLeaveDialog(ctx);
             if (leave == true && ctx.mounted) {
               ctx.read<WatchRoomCubit>().leaveRoom();
             }
-          },
-          color: accent,
-        ),
-      ]),
+          }, color: accent),
+        ],
+      ),
     );
   }
 
@@ -678,6 +941,7 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     String label,
     VoidCallback onTap, {
     Color? color,
+    int badgeCount = 0,
   }) {
     final iconColor = color ?? AppTheme.textPrimary(ctx);
     final labelColor = color ?? AppTheme.textSecondary(ctx);
@@ -686,18 +950,168 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
       borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, color: iconColor, size: 22),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: AppTheme.font(
-              color: labelColor,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(icon, color: iconColor, size: 22),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: -4,
+                    right: -8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: AppTheme.canvas(ctx),
+                          width: 1.5,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        badgeCount > 9 ? '9+' : '$badgeCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: AppTheme.font(
+                color: labelColor,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFullscreenPill(BuildContext ctx) {
+    final accent = AppTheme.accent(ctx);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.70),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            icon: Icon(
+              Icons.add_reaction_outlined,
+              color: _showReactionBar ? accent : Colors.white,
+              size: 20,
+            ),
+            tooltip: 'React',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => setState(() => _showReactionBar = !_showReactionBar),
           ),
-        ]),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              IconButton(
+                icon: const Icon(
+                  Icons.chat_bubble_outline,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                tooltip: 'Chat',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() {
+                  _chatVisible = true;
+                  _unreadCount = 0;
+                  _showReactionBar = false;
+                }),
+              ),
+              if (_unreadCount > 0)
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: const BoxDecoration(
+                      color: Colors.redAccent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          IconButton(
+            icon: const Icon(
+              Icons.fullscreen_exit,
+              color: Colors.white,
+              size: 22,
+            ),
+            tooltip: 'Exit Fullscreen',
+            visualDensity: VisualDensity.compact,
+            onPressed: () {
+              exitWebFullscreen();
+              if (_isFullscreen) _toggleFullscreen();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveReactionBar(BuildContext ctx) {
+    const emojis = ['😂', '😱', '❤️', '🔥', '😭', '🍿'];
+    final isDark = AppTheme.isDark(ctx);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: isDark
+            ? const Color(0xEE1A1A1E)
+            : const Color(0xFAFAF7F0),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppTheme.border(ctx)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.28),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: emojis.map((emoji) {
+          return InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () {
+              ctx.read<WatchRoomCubit>().sendLiveReaction(emoji);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Text(emoji, style: const TextStyle(fontSize: 22)),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -712,64 +1126,93 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
         : const Color(0xFFFAF7F0).withValues(alpha: 0.96);
 
     return Positioned(
-      top: 8, left: 16, right: 16,
+      top: 8,
+      left: 16,
+      right: 16,
       child: PointerInterceptor(
         child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: bannerBg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: accent.withValues(alpha: 0.4)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: bannerBg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: accent.withValues(alpha: 0.4)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.share, color: accent, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Room: ',
+                        style: AppTheme.font(color: textSecondary, fontSize: 13),
+                      ),
+                      Text(
+                        state.room.roomCode,
+                        style: AppTheme.font(
+                          color: textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                icon: Icon(Icons.copy, color: textSecondary, size: 18),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: state.room.roomCode));
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(
+                      content: Text('Room code copied!'),
+                      duration: Duration(seconds: 1),
+                    ),
+                  );
+                },
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
+                icon: Icon(
+                  Icons.share_outlined,
+                  color: textSecondary,
+                  size: 18,
+                ),
+                onPressed: () => Share.share(
+                  'Join my Watchy room! Code: ${state.room.roomCode}',
+                ),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
+                icon: Icon(Icons.close, color: textSecondary, size: 18),
+                onPressed: () => setState(() => _showRoomCode = false),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(),
+              ),
+            ],
+          ),
         ),
-        child: Row(children: [
-          Icon(Icons.share, color: accent, size: 20),
-          const SizedBox(width: 10),
-          Text('Room: ', style: AppTheme.font(color: textSecondary, fontSize: 13)),
-          Text(
-            state.room.roomCode,
-            style: AppTheme.font(
-              color: textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 4,
-            ),
-          ),
-          const Spacer(),
-          IconButton(
-            icon: Icon(Icons.copy, color: textSecondary, size: 18),
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: state.room.roomCode));
-              ScaffoldMessenger.of(ctx).showSnackBar(
-                const SnackBar(content: Text('Room code copied!'), duration: Duration(seconds: 1)),
-              );
-            },
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: Icon(Icons.share_outlined, color: textSecondary, size: 18),
-            onPressed: () => Share.share(
-              'Join my Watchy room! Code: ${state.room.roomCode}'),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: Icon(Icons.close, color: textSecondary, size: 18),
-            onPressed: () => setState(() => _showRoomCode = false),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-          ),
-        ]),
-      ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:talker_flutter/talker_flutter.dart';
+import '../../core/utils/error_mapper.dart';
 import '../../domain/usecases/get_tv_show_detail.dart';
 import '../../domain/usecases/get_season_episodes.dart';
 import 'tv_show_detail_state.dart';
@@ -40,7 +41,7 @@ class TvShowDetailCubit extends Cubit<TvShowDetailState> {
       await loadSeasonEpisodes(id, defaultSeason);
     } catch (e, st) {
       talker.handle(e, st, 'Failed to load tv show details for ID $id');
-      emit(TvShowDetailError(e.toString()));
+      emit(TvShowDetailError(ErrorMapper.toUserMessage(e)));
     }
   }
 

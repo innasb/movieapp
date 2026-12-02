@@ -208,15 +208,21 @@ class WebSyncPlayer implements SyncPlayer {
   final String baseUrl;
   final String viewId;
   final _eventsCtrl = StreamController<PlayerEvent>.broadcast();
+  final _fsCtrl = StreamController<bool>.broadcast();
 
   html.IFrameElement? _iframe;
   StreamSubscription<html.MessageEvent>? _msgSub;
+  StreamSubscription<html.Event>? _fsSub;
+  bool _ignoringNextFsExit = false;
   String _pendingUrl;
+
+  Stream<bool> get onFullscreenChanged => _fsCtrl.stream;
 
   WebSyncPlayer({required this.baseUrl, String? roomKey})
       : viewId = 'sync-player-${roomKey ?? baseUrl.hashCode}-${DateTime.now().microsecondsSinceEpoch}',
         _pendingUrl = baseUrl {
     _msgSub = html.window.onMessage.listen(_handleWindowMessage);
+    _fsSub = html.document.onFullscreenChange.listen(_handleFullscreenChange);
 
     ui_web.platformViewRegistry.registerViewFactory(viewId, (int id) {
       final blob = html.Blob([_buildWrapperHtml(_pendingUrl)], 'text/html');
@@ -237,6 +243,29 @@ class WebSyncPlayer implements SyncPlayer {
   }
 
   Widget buildWidget() => HtmlElementView(viewType: viewId);
+
+  Future<void> _handleFullscreenChange(html.Event _) async {
+    final fsEl = html.document.fullscreenElement;
+    if (fsEl != null) {
+      // In Flutter Web, HtmlElementView wraps the <iframe> in a Shadow DOM
+      // host (<flt-platform-view>), so fullscreenElement is that host rather
+      // than `_iframe` directly. Exit native Top-Layer fullscreen so Flutter
+      // expands the player to 100% of the viewport with floating chat &
+      // reactions on top.
+      _ignoringNextFsExit = true;
+      try {
+        html.document.exitFullscreen();
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!_fsCtrl.isClosed) _fsCtrl.add(true);
+    } else {
+      if (_ignoringNextFsExit) {
+        _ignoringNextFsExit = false;
+        return;
+      }
+      if (!_fsCtrl.isClosed) _fsCtrl.add(false);
+    }
+  }
 
   void _handleWindowMessage(html.MessageEvent event) {
     dynamic data = event.data;
@@ -315,7 +344,9 @@ class WebSyncPlayer implements SyncPlayer {
   @override
   void dispose() {
     _msgSub?.cancel();
+    _fsSub?.cancel();
     _eventsCtrl.close();
+    _fsCtrl.close();
   }
 }
 
@@ -329,4 +360,19 @@ Widget buildSyncWebPlayerWidget(SyncPlayer player) {
     return player.buildWidget();
   }
   return const SizedBox.shrink();
+}
+
+Stream<bool> watchWebFullscreenChanges(SyncPlayer player) {
+  if (player is WebSyncPlayer) {
+    return player.onFullscreenChanged;
+  }
+  return const Stream<bool>.empty();
+}
+
+void exitWebFullscreen() {
+  try {
+    if (html.document.fullscreenElement != null) {
+      html.document.exitFullscreen();
+    }
+  } catch (_) {}
 }

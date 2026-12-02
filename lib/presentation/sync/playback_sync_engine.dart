@@ -55,7 +55,10 @@ class PlaybackSyncEngine {
     required this.onBufferingChanged,
     this.onRemoteApplied,
   }) {
-    _playerSub = player.events.listen(_onPlayerEvent);
+    _playerSub = player.events.listen(
+      _onPlayerEvent,
+      onError: (e) => debugPrint('[SYNC] player event stream error: $e'),
+    );
   }
 
   bool get isRemoteUpdate => DateTime.now().isBefore(_remoteGuardUntil);

@@ -6,6 +6,23 @@ import '../../core/utils/server_clock.dart';
 import '../../domain/entities/watch_room.dart';
 import '../models/watch_room_model.dart';
 
+/// Ephemeral live emoji reaction event sent over Firebase RTDB.
+class LiveReactionEvent {
+  final String id;
+  final String emoji;
+  final String senderUid;
+  final String senderName;
+  final int timestampMs;
+
+  const LiveReactionEvent({
+    required this.id,
+    required this.emoji,
+    required this.senderUid,
+    required this.senderName,
+    required this.timestampMs,
+  });
+}
+
 /// Remote data source for Watch Together rooms using Firebase Realtime Database.
 class RoomRemoteDataSource {
   final FirebaseDatabase _database;
@@ -311,5 +328,84 @@ class RoomRemoteDataSource {
   Future<bool> roomExistsByCode(String roomCode) async {
     final snapshot = await _codesRef.child(roomCode.toUpperCase()).get();
     return snapshot.exists;
+  }
+
+  /// Send an ephemeral live emoji reaction to everyone in the room.
+  Future<void> sendLiveReaction(String roomId, String emoji) async {
+    final uid = AuthService.currentUid;
+    if (uid.isEmpty) return;
+    final ref = _roomsRef.child('$roomId/liveReactions').push();
+    await ref.set({
+      'emoji': emoji,
+      'senderUid': uid,
+      'senderName': AuthService.displayName,
+      'timestamp': ServerValue.timestamp,
+    });
+  }
+
+  /// Listen to newly added live emoji reactions in [roomId].
+  Stream<LiveReactionEvent> listenToLiveReactions(String roomId) {
+    final listenStartedMs = ServerClock.instance.nowMs();
+    return _roomsRef
+        .child('$roomId/liveReactions')
+        .limitToLast(5)
+        .onChildAdded
+        .where((event) => event.snapshot.value is Map)
+        .map((event) {
+          final data = Map<dynamic, dynamic>.from(event.snapshot.value as Map);
+          return LiveReactionEvent(
+            id: event.snapshot.key ?? '',
+            emoji: data['emoji']?.toString() ?? '❤️',
+            senderUid: data['senderUid']?.toString() ?? '',
+            senderName: data['senderName']?.toString() ?? 'Watcher',
+            timestampMs: (data['timestamp'] as num?)?.toInt() ?? 0,
+          );
+        })
+        .where(
+          (reaction) =>
+              reaction.timestampMs == 0 ||
+              reaction.timestampMs >= listenStartedMs - 5000,
+        );
+  }
+
+  /// Publish or clear this user's typing status in [roomId].
+  Future<void> setTyping(String roomId, bool isTyping) async {
+    final uid = AuthService.currentUid;
+    if (uid.isEmpty) return;
+    final ref = _roomsRef.child('$roomId/typing/$uid');
+    if (isTyping) {
+      try {
+        await ref.onDisconnect().remove();
+      } catch (_) {}
+      await ref.set({
+        'name': AuthService.displayName,
+        'updatedAt': ServerValue.timestamp,
+      });
+    } else {
+      await ref.remove();
+    }
+  }
+
+  /// Listen to names of other users currently typing in [roomId].
+  Stream<List<String>> listenToTyping(String roomId) {
+    return _roomsRef.child('$roomId/typing').onValue.map((event) {
+      final val = event.snapshot.value;
+      if (val is! Map) return const <String>[];
+      final myUid = AuthService.currentUid;
+      final nowMs = ServerClock.instance.nowMs();
+      final names = <String>[];
+      val.forEach((uid, data) {
+        if (uid.toString() == myUid || data is! Map) return;
+        final updatedAt = (data['updatedAt'] as num?)?.toInt() ?? 0;
+        // Ignore stale typing entries older than 8s
+        if (nowMs - updatedAt <= 8000 || updatedAt == 0) {
+          final name = data['name']?.toString();
+          if (name != null && name.isNotEmpty) {
+            names.add(name);
+          }
+        }
+      });
+      return names;
+    });
   }
 }

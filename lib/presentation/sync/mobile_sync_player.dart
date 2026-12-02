@@ -189,20 +189,20 @@ class MobileSyncPlayer implements SyncPlayer {
   @override
   void play() {
     if (_disposed) return;
-    controller.runJavaScript(_commandJs('play'));
+    controller.runJavaScript(_commandJs('play')).catchError((_) {});
   }
 
   @override
   void pause() {
     if (_disposed) return;
-    controller.runJavaScript(_commandJs('pause'));
+    controller.runJavaScript(_commandJs('pause')).catchError((_) {});
   }
 
   @override
   void seek(int positionMs) {
     if (_disposed) return;
     final sec = positionMs / 1000.0;
-    controller.runJavaScript(_commandJs('seek', timeSec: sec));
+    controller.runJavaScript(_commandJs('seek', timeSec: sec)).catchError((_) {});
     _lastPositionMs = positionMs;
   }
 
@@ -214,7 +214,7 @@ class MobileSyncPlayer implements SyncPlayer {
       '[SYNC-MOBILE] load url=$url startAt=${startAtMs}ms autoplay=$autoplay',
     );
 
-    controller.loadRequest(Uri.parse(url));
+    controller.loadRequest(Uri.parse(url)).catchError((_) {});
     _lastPositionMs = startAtMs;
     _lastPaused = !autoplay;
   }

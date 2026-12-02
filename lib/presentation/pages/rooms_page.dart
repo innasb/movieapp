@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,6 +19,7 @@ class RoomsPage extends StatefulWidget {
 class _RoomsPageState extends State<RoomsPage>
     with SingleTickerProviderStateMixin {
   final _codeController = TextEditingController();
+  final _ticketKey = GlobalKey<_TicketJoinCardState>();
   late final AnimationController _pulseCtrl;
   late final Animation<double> _pulseAnim;
 
@@ -61,15 +63,18 @@ class _RoomsPageState extends State<RoomsPage>
     return BlocProvider(
       create: (_) => di.sl<WatchRoomCubit>(),
       child: BlocConsumer<WatchRoomCubit, WatchRoomState>(
-        listener: (ctx, state) {
+        listener: (ctx, state) async {
           if (state is WatchRoomActive) {
+            await _ticketKey.currentState?.playTearAnimation();
+            if (!ctx.mounted) return;
             _codeController.clear();
             ctx.push('/room/${state.room.roomId}');
           } else if (state is WatchRoomError) {
+            _ticketKey.currentState?.triggerError();
             ScaffoldMessenger.of(ctx).showSnackBar(
               SnackBar(
                 content: Text(state.message),
-                backgroundColor: const Color(0xFFD4A843),
+                backgroundColor: Colors.redAccent,
               ),
             );
           }
@@ -81,27 +86,24 @@ class _RoomsPageState extends State<RoomsPage>
 
           return Scaffold(
             appBar: AppBar(title: Text('rooms'.tr())),
-            body: state is WatchRoomLoading
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const CircularProgressIndicator(
-                          color: Color(0xFFD4A843),
-                        ),
-                        const SizedBox(height: 20),
-                        Text(state.message, style: TextStyle(color: textColor)),
-                      ],
-                    ),
-                  )
-                : _body(ctx, isDark, textColor),
+            body: _body(
+              ctx,
+              isDark,
+              textColor,
+              isLoading: state is WatchRoomLoading,
+            ),
           );
         },
       ),
     );
   }
 
-  Widget _body(BuildContext ctx, bool isDark, Color textColor) {
+  Widget _body(
+    BuildContext ctx,
+    bool isDark,
+    Color textColor, {
+    bool isLoading = false,
+  }) {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -159,7 +161,9 @@ class _RoomsPageState extends State<RoomsPage>
               ),
               const SizedBox(height: 32),
               _TicketJoinCard(
+                key: _ticketKey,
                 isDark: isDark,
+                isLoading: isLoading,
                 controller: _codeController,
                 onValidated: () => _submitJoin(ctx),
                 onInvalid: () => _submitJoin(ctx),
@@ -203,12 +207,15 @@ class _RoomsPageState extends State<RoomsPage>
 
 class _TicketJoinCard extends StatefulWidget {
   final bool isDark;
+  final bool isLoading;
   final TextEditingController controller;
   final VoidCallback onValidated;
   final VoidCallback onInvalid;
 
   const _TicketJoinCard({
+    super.key,
     required this.isDark,
+    this.isLoading = false,
     required this.controller,
     required this.onValidated,
     required this.onInvalid,
@@ -219,10 +226,12 @@ class _TicketJoinCard extends StatefulWidget {
 }
 
 class _TicketJoinCardState extends State<_TicketJoinCard>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final FocusNode _focusNode = FocusNode();
   late final AnimationController _tearCtrl;
+  late final AnimationController _shakeCtrl;
   bool _isTearing = false;
+  bool _hasError = false;
 
   @override
   void initState() {
@@ -231,11 +240,18 @@ class _TicketJoinCardState extends State<_TicketJoinCard>
       vsync: this,
       duration: const Duration(milliseconds: 680),
     );
+    _shakeCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
     widget.controller.addListener(_onTextChanged);
     _focusNode.addListener(_onFocusChanged);
   }
 
   void _onTextChanged() {
+    if (_hasError) {
+      _hasError = false;
+    }
     if (mounted) setState(() {});
   }
 
@@ -249,29 +265,42 @@ class _TicketJoinCardState extends State<_TicketJoinCard>
     _focusNode.removeListener(_onFocusChanged);
     _focusNode.dispose();
     _tearCtrl.dispose();
+    _shakeCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _handleValidateTap() async {
-    if (_isTearing) return;
-    final code = widget.controller.text.trim();
-    if (code.length != 6) {
-      widget.onInvalid();
-      _focusNode.requestFocus();
-      return;
-    }
-
-    _focusNode.unfocus();
-    setState(() => _isTearing = true);
-    await _tearCtrl.forward(from: 0.0);
+  void triggerError() {
     if (!mounted) return;
-    widget.onValidated();
-    // Reset tear state in case validation returns an error or user navigates back.
-    await Future.delayed(const Duration(milliseconds: 300));
+    setState(() => _hasError = true);
+    _shakeCtrl.forward(from: 0.0);
+    _focusNode.requestFocus();
+  }
+
+  Future<void> playTearAnimation() async {
+    if (!mounted || _isTearing) return;
+    _focusNode.unfocus();
+    setState(() {
+      _hasError = false;
+      _isTearing = true;
+    });
+    await _tearCtrl.forward(from: 0.0);
     if (mounted) {
       _tearCtrl.reset();
       setState(() => _isTearing = false);
     }
+  }
+
+  void _handleValidateTap() {
+    if (_isTearing || widget.isLoading) return;
+    final code = widget.controller.text.trim();
+    if (code.length != 6) {
+      triggerError();
+      widget.onInvalid();
+      return;
+    }
+
+    _focusNode.unfocus();
+    widget.onValidated();
   }
 
   @override
@@ -364,7 +393,7 @@ class _TicketJoinCardState extends State<_TicketJoinCard>
                           Text(
                             '6 CHARACTERS',
                             style: AppTheme.font(
-                              color: accent,
+                              color: _hasError ? Colors.redAccent : accent,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 1.2,
@@ -379,56 +408,87 @@ class _TicketJoinCardState extends State<_TicketJoinCard>
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
-                            // Visual 6-box row
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: List.generate(6, (index) {
-                                final char = index < code.length
-                                    ? code[index]
-                                    : '';
-                                final isActiveSlot =
-                                    _focusNode.hasFocus &&
-                                    (index == code.length ||
-                                        (code.length == 6 && index == 5));
-                                return Expanded(
-                                  child: Container(
-                                    height: 64,
-                                    margin: EdgeInsets.only(
-                                      right: index < 5 ? 8 : 0,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: boxBg,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: isActiveSlot
-                                            ? accent
-                                            : borderColor,
-                                        width: isActiveSlot ? 1.5 : 1.0,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: isDark
-                                              ? Colors.black.withOpacity(0.25)
-                                              : const Color(
-                                                  0xFF281800,
-                                                ).withOpacity(0.08),
-                                          blurRadius: 5,
-                                          offset: const Offset(0, 3),
-                                        ),
-                                      ],
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      char,
-                                      style: AppTheme.font(
-                                        color: textPrimary,
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
+                            // Visual 6-box row with shake + red error reaction
+                            AnimatedBuilder(
+                              animation: _shakeCtrl,
+                              builder: (context, child) {
+                                final dx =
+                                    math.sin(_shakeCtrl.value * math.pi * 4) *
+                                    9.0 *
+                                    (1.0 - _shakeCtrl.value);
+                                return Transform.translate(
+                                  offset: Offset(dx, 0),
+                                  child: child,
                                 );
-                              }),
+                              },
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: List.generate(6, (index) {
+                                  final char = index < code.length
+                                      ? code[index]
+                                      : '';
+                                  final isActiveSlot =
+                                      _focusNode.hasFocus &&
+                                      (index == code.length ||
+                                          (code.length == 6 && index == 5));
+                                  final slotColor = _hasError
+                                      ? Colors.redAccent.withOpacity(0.10)
+                                      : boxBg;
+                                  final slotBorderColor = _hasError
+                                      ? Colors.redAccent
+                                      : (isActiveSlot ? accent : borderColor);
+                                  final slotBorderWidth =
+                                      (_hasError || isActiveSlot) ? 1.5 : 1.0;
+
+                                  return Expanded(
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 160,
+                                      ),
+                                      height: 64,
+                                      margin: EdgeInsets.only(
+                                        right: index < 5 ? 8 : 0,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: slotColor,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: slotBorderColor,
+                                          width: slotBorderWidth,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: _hasError
+                                                ? Colors.redAccent.withOpacity(
+                                                    0.22,
+                                                  )
+                                                : (isDark
+                                                      ? Colors.black
+                                                            .withOpacity(0.25)
+                                                      : const Color(
+                                                          0xFF281800,
+                                                        ).withOpacity(0.08)),
+                                            blurRadius: 5,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ],
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        char,
+                                        style: AppTheme.font(
+                                          color: _hasError
+                                              ? Colors.redAccent
+                                              : textPrimary,
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ),
                             ),
                             // Invisible TextField capturing keyboard input
                             Opacity(
@@ -615,32 +675,43 @@ class _TicketJoinCardState extends State<_TicketJoinCard>
                           child: InkWell(
                             borderRadius: BorderRadius.circular(14),
                             onTap: _handleValidateTap,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.confirmation_number_outlined,
-                                  size: 20,
-                                  color: AppTheme.onAccent(context),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  'VALIDATE & ENTER SALON',
-                                  style: AppTheme.font(
-                                    color: AppTheme.onAccent(context),
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 1.6,
+                            child: widget.isLoading
+                                ? Center(
+                                    child: SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: AppTheme.onAccent(context),
+                                      ),
+                                    ),
+                                  )
+                                : Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.confirmation_number_outlined,
+                                        size: 20,
+                                        color: AppTheme.onAccent(context),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        'VALIDATE & ENTER SALON',
+                                        style: AppTheme.font(
+                                          color: AppTheme.onAccent(context),
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 1.6,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Icon(
+                                        Icons.arrow_forward,
+                                        size: 18,
+                                        color: AppTheme.onAccent(context),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Icon(
-                                  Icons.arrow_forward,
-                                  size: 18,
-                                  color: AppTheme.onAccent(context),
-                                ),
-                              ],
-                            ),
                           ),
                         ),
                       ),

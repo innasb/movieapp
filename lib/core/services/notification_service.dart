@@ -1,6 +1,7 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/material.dart';
+import '../utils/sound_presets.dart';
 
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('Handling a background message: ${message.messageId}');
@@ -13,12 +14,17 @@ class NotificationService {
 
   Future<void> init() async {
     // 1. Request permissions for iOS
-    NotificationSettings settings = await _firebaseMessaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
-    debugPrint('User granted permission: ${settings.authorizationStatus}');
+    NotificationSettings? settings;
+    try {
+      settings = await _firebaseMessaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      debugPrint('User granted permission: ${settings.authorizationStatus}');
+    } catch (e) {
+      debugPrint('Failed to request notification permission: $e');
+    }
 
     // 2. Initialize local notifications
     const AndroidInitializationSettings androidInitSettings =
@@ -46,20 +52,32 @@ class NotificationService {
       importance: Importance.max,
     );
 
-    await _localNotificationsPlugin
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(channel);
+    try {
+      await _localNotificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(channel);
+    } catch (e) {
+      debugPrint('Failed to create notification channel: $e');
+    }
 
     // Set foreground notification presentation options for iOS
-    await _firebaseMessaging.setForegroundNotificationPresentationOptions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    try {
+      await _firebaseMessaging.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    } catch (e) {
+      debugPrint('Failed to set foreground notification options: $e');
+    }
 
     // 3. Listen to messages
-    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+    try {
+      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+    } catch (e) {
+      debugPrint('Failed to register background message handler: $e');
+    }
 
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       debugPrint('Got a message whilst in the foreground!');
@@ -88,8 +106,9 @@ class NotificationService {
     });
 
     // 4. Get FCM Token (optional, for sending messages to this device specifically)
-    if (settings.authorizationStatus == AuthorizationStatus.authorized ||
-        settings.authorizationStatus == AuthorizationStatus.provisional) {
+    if (settings != null &&
+        (settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional)) {
       try {
         String? token = await _firebaseMessaging.getToken();
         debugPrint('FCM Token: $token');
@@ -126,5 +145,41 @@ class NotificationService {
       details,
       payload: 'test_notification',
     );
+  }
+
+  /// Play a notification sound (and show a brief alert on mobile) for an
+  /// incoming in-room chat message.
+  Future<void> showChatMessageAlert({
+    required String senderName,
+    required String text,
+  }) async {
+    if (SoundPreferences.messageSound == MessageSound.silent) return;
+    try {
+      const AndroidNotificationDetails androidDetails =
+          AndroidNotificationDetails(
+        'high_importance_channel',
+        'High Importance Notifications',
+        channelDescription:
+            'This channel is used for important notifications.',
+        icon: '@mipmap/ic_launcher',
+        priority: Priority.high,
+        importance: Importance.high,
+        playSound: true,
+      );
+      const NotificationDetails details = NotificationDetails(
+        android: androidDetails,
+        iOS: DarwinNotificationDetails(presentSound: true, presentAlert: true),
+      );
+
+      await _localNotificationsPlugin.show(
+        9001, // Fixed ID so repeated messages replace rather than stack
+        senderName,
+        text,
+        details,
+        payload: 'room_chat_message',
+      );
+    } catch (e) {
+      debugPrint('Failed to play chat message alert: $e');
+    }
   }
 }

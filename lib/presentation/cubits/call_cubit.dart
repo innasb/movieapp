@@ -42,8 +42,12 @@ class CallCubit extends Cubit<CallState> {
 
   /// Initialize video renderers.
   Future<void> initRenderers() async {
-    await localRenderer.initialize();
-    await remoteRenderer.initialize();
+    try {
+      await localRenderer.initialize();
+      await remoteRenderer.initialize();
+    } catch (e) {
+      debugPrint('[CALL] initRenderers error: $e');
+    }
   }
 
   /// Subscribe to incoming call invites for [roomId] as soon as the user
@@ -52,59 +56,72 @@ class CallCubit extends Cubit<CallState> {
     if (_roomId == roomId && _inviteSub != null) return;
     _roomId = roomId;
 
-    await AuthService.ensureAuthenticated();
-    final uid = AuthService.currentUid;
-    debugPrint('[CALL] initForRoom roomId=$roomId uid=$uid');
+    try {
+      await AuthService.ensureAuthenticated();
+      final uid = AuthService.currentUid;
+      debugPrint('[CALL] initForRoom roomId=$roomId uid=$uid');
 
-    await _inviteSub?.cancel();
-    await _signaling?.dispose();
+      await _inviteSub?.cancel();
+      await _signaling?.dispose();
 
-    _signaling = WebRTCSignaling(roomId: roomId, localUid: uid);
-    _attachPeerListeners(_signaling!);
+      _signaling = WebRTCSignaling(roomId: roomId, localUid: uid);
+      _attachPeerListeners(_signaling!);
 
-    _inviteSub = _signaling!.listenToCallInvite().listen(
-      _onInviteChanged,
-      onError: (e) => debugPrint('[CALL] invite stream error: $e'),
-    );
+      _inviteSub = _signaling!.listenToCallInvite().listen(
+        _onInviteChanged,
+        onError: (e) => debugPrint('[CALL] invite stream error: $e'),
+      );
+    } catch (e) {
+      debugPrint('[CALL] initForRoom error: $e');
+    }
   }
 
   void _attachPeerListeners(WebRTCSignaling sig) {
     _remoteStreamSub?.cancel();
-    _remoteStreamSub = sig.onRemoteStream.listen((stream) async {
-      debugPrint(
-        '[CALL] remote stream attached '
-        '(audioTracks=${stream.getAudioTracks().length}, '
-        'videoTracks=${stream.getVideoTracks().length})',
-      );
-      await _renderersReady;
-      remoteRenderer.srcObject = stream;
-    });
+    _remoteStreamSub = sig.onRemoteStream.listen(
+      (stream) async {
+        debugPrint(
+          '[CALL] remote stream attached '
+          '(audioTracks=${stream.getAudioTracks().length}, '
+          'videoTracks=${stream.getVideoTracks().length})',
+        );
+        await _renderersReady;
+        remoteRenderer.srcObject = stream;
+      },
+      onError: (e) => debugPrint('[CALL] remoteStream error: $e'),
+    );
 
     _connStateSub?.cancel();
-    _connStateSub = sig.onConnectionState.listen((rtcState) {
-      if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
-        _onPeerConnected();
-      } else if (rtcState ==
-          RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
-        _onPeerFailed();
-      } else if (rtcState ==
-          RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
-        if (state.isActive) {
-          endCall();
+    _connStateSub = sig.onConnectionState.listen(
+      (rtcState) {
+        if (rtcState == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+          _onPeerConnected();
+        } else if (rtcState ==
+            RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+          _onPeerFailed();
+        } else if (rtcState ==
+            RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+          if (state.isActive) {
+            endCall();
+          }
         }
-      }
-    });
+      },
+      onError: (e) => debugPrint('[CALL] connectionState error: $e'),
+    );
 
     _iceStateSub?.cancel();
-    _iceStateSub = sig.onIceConnectionState.listen((iceState) {
-      if (iceState == RTCIceConnectionState.RTCIceConnectionStateConnected ||
-          iceState == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
-        _onPeerConnected();
-      } else if (iceState ==
-          RTCIceConnectionState.RTCIceConnectionStateFailed) {
-        _onPeerFailed();
-      }
-    });
+    _iceStateSub = sig.onIceConnectionState.listen(
+      (iceState) {
+        if (iceState == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+            iceState == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
+          _onPeerConnected();
+        } else if (iceState ==
+            RTCIceConnectionState.RTCIceConnectionStateFailed) {
+          _onPeerFailed();
+        }
+      },
+      onError: (e) => debugPrint('[CALL] iceConnectionState error: $e'),
+    );
   }
 
   void _onPeerConnected() {
@@ -442,11 +459,15 @@ class CallCubit extends Cubit<CallState> {
       }
       debugPrint('[CALL] no-answer timeout (30s) for callId=$callId');
       if (isCaller) {
-        await _signaling?.sendCallEvent(
-          eventType: 'call-cancel',
-          callId: callId,
-          status: 'cancelled',
-        );
+        try {
+          await _signaling?.sendCallEvent(
+            eventType: 'call-cancel',
+            callId: callId,
+            status: 'cancelled',
+          );
+        } catch (e) {
+          debugPrint('[CALL] no-answer cancel event error: $e');
+        }
       }
       await _cleanupToEnded(error: isCaller ? 'No answer.' : null);
     });

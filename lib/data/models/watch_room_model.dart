@@ -19,19 +19,22 @@ class WatchRoomModel extends WatchRoom {
   factory WatchRoomModel.fromMap(String roomId, Map<dynamic, dynamic> map) {
     // Parse members
     final membersMap = <String, RoomMember>{};
-    if (map['members'] != null) {
-      (map['members'] as Map<dynamic, dynamic>).forEach((uid, data) {
-        membersMap[uid.toString()] = RoomMemberModel.fromMap(
-          uid.toString(),
-          Map<dynamic, dynamic>.from(data as Map),
-        );
+    final rawMembers = map['members'];
+    if (rawMembers is Map) {
+      rawMembers.forEach((uid, data) {
+        if (data is Map) {
+          membersMap[uid.toString()] = RoomMemberModel.fromMap(
+            uid.toString(),
+            Map<dynamic, dynamic>.from(data),
+          );
+        }
       });
     }
 
     // Parse playback state
-    final playbackData = map['playbackState'] as Map<dynamic, dynamic>?;
-    final playback = playbackData != null
-        ? PlaybackStateModel.fromMap(playbackData)
+    final rawPlayback = map['playbackState'];
+    final playback = rawPlayback is Map
+        ? PlaybackStateModel.fromMap(Map<dynamic, dynamic>.from(rawPlayback))
         : PlaybackState.initial('');
 
     return WatchRoomModel(

@@ -14,3 +14,8 @@ SyncPlayer createWebSyncPlayer(String baseUrl, {String? roomKey}) =>
 
 Widget buildSyncWebPlayerWidget(SyncPlayer player) =>
     const Center(child: Text('Web player only available on web'));
+
+Stream<bool> watchWebFullscreenChanges(SyncPlayer player) =>
+    const Stream<bool>.empty();
+
+void exitWebFullscreen() {}

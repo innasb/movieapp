@@ -4,6 +4,7 @@ import 'package:talker_flutter/talker_flutter.dart';
 import '../../domain/usecases/get_trending_tv_shows.dart';
 import '../../domain/usecases/get_top_rated_tv_shows.dart';
 import '../../domain/usecases/search_tv_shows.dart';
+import '../../core/utils/error_mapper.dart';
 import 'tv_shows_state.dart';
 
 class TvShowsCubit extends Cubit<TvShowsState> {
@@ -44,7 +45,7 @@ class TvShowsCubit extends Cubit<TvShowsState> {
       );
     } catch (e, st) {
       talker.handle(e, st, 'Failed to load tv shows data');
-      emit(TvShowsError(e.toString()));
+      emit(TvShowsError(ErrorMapper.toUserMessage(e)));
     }
   }
 
@@ -79,7 +80,7 @@ class TvShowsCubit extends Cubit<TvShowsState> {
       );
     } catch (e, st) {
       talker.handle(e, st, 'Failed to search tv shows');
-      emit(TvShowsError(e.toString()));
+      emit(TvShowsError(ErrorMapper.toUserMessage(e)));
     }
   }
 

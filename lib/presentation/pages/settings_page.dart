@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/auth_service.dart';
+import '../../core/utils/ringtone.dart';
+import '../../core/utils/sound_presets.dart';
 import '../cubits/settings_cubit.dart';
 import '../cubits/settings_state.dart';
 
@@ -48,6 +50,38 @@ class SettingsPage extends StatelessWidget {
                   onChanged: (val) {
                     context.read<SettingsCubit>().updateNotifications(val);
                   },
+                ),
+              ),
+              _buildSettingsTile(
+                context,
+                icon: Icons.ring_volume,
+                title: 'Call Ringtone',
+                subtitle: state.callRingtone.label,
+                onTap: () => _showSoundPicker<CallRingtone>(
+                  context,
+                  title: 'Call Ringtone',
+                  options: CallRingtone.values,
+                  selected: state.callRingtone,
+                  labelOf: (e) => e.label,
+                  onPreview: previewCallRingtone,
+                  onSelected: (val) =>
+                      context.read<SettingsCubit>().updateCallRingtone(val),
+                ),
+              ),
+              _buildSettingsTile(
+                context,
+                icon: Icons.music_note,
+                title: 'Message Sound',
+                subtitle: state.messageSound.label,
+                onTap: () => _showSoundPicker<MessageSound>(
+                  context,
+                  title: 'Message Sound',
+                  options: MessageSound.values,
+                  selected: state.messageSound,
+                  labelOf: (e) => e.label,
+                  onPreview: previewMessageSound,
+                  onSelected: (val) =>
+                      context.read<SettingsCubit>().updateMessageSound(val),
                 ),
               ),
               _buildSettingsTile(
@@ -166,6 +200,85 @@ class SettingsPage extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _showSoundPicker<T>(
+    BuildContext context, {
+    required String title,
+    required List<T> options,
+    required T selected,
+    required String Function(T) labelOf,
+    required void Function(T) onPreview,
+    required Future<void> Function(T) onSelected,
+  }) async {
+    final accent = AppTheme.accent(context);
+    final chosen = await showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 12),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+              ...options.map((option) {
+                final isSelected = option == selected;
+                return ListTile(
+                  leading: Icon(
+                    isSelected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    color: isSelected ? accent : Colors.grey,
+                  ),
+                  title: Text(labelOf(option)),
+                  trailing: IconButton(
+                    icon: Icon(Icons.play_arrow_rounded, color: accent),
+                    tooltip: 'Preview',
+                    onPressed: () => onPreview(option),
+                  ),
+                  onTap: () {
+                    onPreview(option);
+                    Navigator.of(sheetCtx).pop(option);
+                  },
+                );
+              }),
+              const SizedBox(height: 12),
+            ],
+          ),
+          ),
+        );
+      },
+    );
+
+    if (chosen != null && context.mounted) {
+      await onSelected(chosen);
+    }
   }
 
   Future<void> _showUsernameDialog(

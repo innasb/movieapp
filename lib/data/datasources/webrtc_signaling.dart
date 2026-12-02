@@ -236,6 +236,8 @@ class WebRTCSignaling {
         'candidate': candidate.candidate,
         'sdpMid': candidate.sdpMid,
         'sdpMLineIndex': candidate.sdpMLineIndex,
+      }).catchError((e) {
+        debugPrint('[CALL] failed to write ICE candidate: $e');
       });
     };
 
@@ -299,22 +301,30 @@ class WebRTCSignaling {
     debugPrint('[CALL] -> offer written to RTDB');
 
     // Listen for remote answer matching this callId
-    final answerSub = _callRef.child('answer').onValue.listen((event) async {
-      final val = event.snapshot.value;
-      if (val == null || val is! Map || _answerApplied) return;
-      final data = Map<dynamic, dynamic>.from(val);
-      if (data['callId'] != callId || data['from'] == localUid) return;
+    final answerSub = _callRef.child('answer').onValue.listen(
+      (event) async {
+        final val = event.snapshot.value;
+        if (val == null || val is! Map || _answerApplied) return;
+        final data = Map<dynamic, dynamic>.from(val);
+        if (data['callId'] != callId || data['from'] == localUid) return;
 
-      _answerApplied = true;
-      debugPrint('[CALL] <- received answer for callId=$callId');
-      final answer = RTCSessionDescription(
-        data['sdp'] as String,
-        data['type'] as String,
-      );
-      await _peerConnection?.setRemoteDescription(answer);
-      _remoteDescriptionSet = true;
-      await _flushQueuedCandidates();
-    });
+        final sdp = data['sdp']?.toString();
+        final type = data['type']?.toString();
+        if (sdp == null || type == null) return;
+
+        _answerApplied = true;
+        debugPrint('[CALL] <- received answer for callId=$callId');
+        try {
+          final answer = RTCSessionDescription(sdp, type);
+          await _peerConnection?.setRemoteDescription(answer);
+          _remoteDescriptionSet = true;
+          await _flushQueuedCandidates();
+        } catch (e) {
+          debugPrint('[CALL] setRemoteDescription(answer) error: $e');
+        }
+      },
+      onError: (e) => debugPrint('[CALL] answer listener error: $e'),
+    );
     _callSubscriptions.add(answerSub);
 
     _listenForRemoteCandidates(callId);
@@ -330,10 +340,12 @@ class WebRTCSignaling {
     final offerData = await _waitForOffer(callId);
     if (_peerConnection == null || _activeCallId != callId) return;
 
-    final offer = RTCSessionDescription(
-      offerData['sdp'] as String,
-      offerData['type'] as String,
-    );
+    final offerSdp = offerData['sdp']?.toString();
+    final offerType = offerData['type']?.toString();
+    if (offerSdp == null || offerType == null) {
+      throw Exception('Invalid offer payload received.');
+    }
+    final offer = RTCSessionDescription(offerSdp, offerType);
 
     await _peerConnection!.setRemoteDescription(offer);
     if (_peerConnection == null || _activeCallId != callId) return;
@@ -360,13 +372,18 @@ class WebRTCSignaling {
   Future<Map<dynamic, dynamic>> _waitForOffer(String callId) async {
     final completer = Completer<Map<dynamic, dynamic>>();
     StreamSubscription? sub;
-    sub = _callRef.child('offer').onValue.listen((event) {
-      final val = event.snapshot.value;
-      if (val is Map && val['callId'] == callId && !completer.isCompleted) {
-        completer.complete(Map<dynamic, dynamic>.from(val));
-        sub?.cancel();
-      }
-    });
+    sub = _callRef.child('offer').onValue.listen(
+      (event) {
+        final val = event.snapshot.value;
+        if (val is Map && val['callId'] == callId && !completer.isCompleted) {
+          completer.complete(Map<dynamic, dynamic>.from(val));
+          sub?.cancel();
+        }
+      },
+      onError: (e) {
+        if (!completer.isCompleted) completer.completeError(e);
+      },
+    );
     try {
       return await completer.future.timeout(const Duration(seconds: 10));
     } finally {
@@ -379,34 +396,40 @@ class WebRTCSignaling {
   void _listenForRemoteCandidates(String callId) {
     final candidatesRef = _callRef.child('candidates');
 
-    final sub = candidatesRef.onChildAdded.listen((event) {
-      final senderUid = event.snapshot.key;
-      if (senderUid == null || senderUid == localUid) return;
+    final sub = candidatesRef.onChildAdded.listen(
+      (event) {
+        final senderUid = event.snapshot.key;
+        if (senderUid == null || senderUid == localUid) return;
 
-      final candidateSub = candidatesRef.child(senderUid).onChildAdded.listen((
-        candidateEvent,
-      ) {
-        final val = candidateEvent.snapshot.value;
-        if (val == null || val is! Map) return;
-        final data = Map<dynamic, dynamic>.from(val);
-        if (data['callId'] != null && data['callId'] != callId) return;
+        final candidateSub = candidatesRef.child(senderUid).onChildAdded.listen(
+          (candidateEvent) {
+            final val = candidateEvent.snapshot.value;
+            if (val == null || val is! Map) return;
+            final data = Map<dynamic, dynamic>.from(val);
+            if (data['callId'] != null && data['callId'] != callId) return;
 
-        final candidate = RTCIceCandidate(
-          data['candidate'] as String?,
-          data['sdpMid'] as String?,
-          (data['sdpMLineIndex'] as num?)?.toInt(),
+            final candidate = RTCIceCandidate(
+              data['candidate'] as String?,
+              data['sdpMid'] as String?,
+              (data['sdpMLineIndex'] as num?)?.toInt(),
+            );
+
+            if (_remoteDescriptionSet && _peerConnection != null) {
+              debugPrint('[CALL] <- adding remote ICE candidate from $senderUid');
+              _peerConnection!.addCandidate(candidate).catchError((e) {
+                debugPrint('[CALL] addCandidate error: $e');
+              });
+            } else {
+              debugPrint('[CALL] <- queueing early ICE candidate from $senderUid');
+              _pendingRemoteCandidates.add(candidate);
+            }
+          },
+          onError: (e) => debugPrint('[CALL] candidate stream error: $e'),
         );
-
-        if (_remoteDescriptionSet && _peerConnection != null) {
-          debugPrint('[CALL] <- adding remote ICE candidate from $senderUid');
-          _peerConnection!.addCandidate(candidate);
-        } else {
-          debugPrint('[CALL] <- queueing early ICE candidate from $senderUid');
-          _pendingRemoteCandidates.add(candidate);
-        }
-      });
-      _callSubscriptions.add(candidateSub);
-    });
+        _callSubscriptions.add(candidateSub);
+      },
+      onError: (e) => debugPrint('[CALL] candidates root stream error: $e'),
+    );
     _callSubscriptions.add(sub);
   }
 
