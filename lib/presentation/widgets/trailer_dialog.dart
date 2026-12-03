@@ -154,29 +154,9 @@ class _TrailerDialogState extends State<_TrailerDialog> {
           },
         ),
       );
-      ctrl.loadHtmlString(
-        '''
-<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
-    iframe { width: 100%; height: 100%; border: none; }
-  </style>
-</head>
-<body>
-  <iframe
-    src="$_embedUrl"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    referrerpolicy="strict-origin-when-cross-origin"
-    allowfullscreen>
-  </iframe>
-</body>
-</html>
-''',
-        baseUrl: 'https://www.youtube.com',
+      ctrl.loadRequest(
+        Uri.parse(_embedUrl),
+        headers: const {'Referer': 'https://com.example.movie_app'},
       );
     } else {
       _isLoading = false;
