@@ -1,5 +1,6 @@
 import '../../domain/entities/movie_detail.dart';
 import '../../core/utils/config.dart';
+import '../../core/utils/trailer_helper.dart';
 
 class MovieDetailModel extends MovieDetail {
   const MovieDetailModel({
@@ -12,6 +13,7 @@ class MovieDetailModel extends MovieDetail {
     required super.overview,
     required super.genres,
     required super.runtime,
+    super.trailerKey,
   });
 
   factory MovieDetailModel.fromJson(Map<String, dynamic> json) {
@@ -31,6 +33,7 @@ class MovieDetailModel extends MovieDetail {
           .map((genre) => genre['name'].toString())
           .toList(),
       runtime: json['runtime'] ?? 0,
+      trailerKey: extractTrailerKey(json),
     );
   }
 }

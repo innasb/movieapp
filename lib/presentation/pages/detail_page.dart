@@ -13,6 +13,7 @@ import '../cubits/movie_detail_state.dart';
 import '../cubits/wishlist_cubit.dart';
 import '../cubits/wishlist_state.dart';
 import '../widgets/error_display.dart';
+import '../widgets/trailer_dialog.dart';
 
 class DetailPage extends StatelessWidget {
   final int movieId;
@@ -42,7 +43,12 @@ class DetailPage extends StatelessWidget {
                     pinned: true,
                     backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                     flexibleSpace: FlexibleSpaceBar(
-                      background: _buildBackdrop(context, movie.backdropPath),
+                      background: _buildBackdrop(
+                        context,
+                        movie.backdropPath,
+                        trailerKey: movie.trailerKey,
+                        title: movie.title,
+                      ),
                     ),
                   ),
                   SliverToBoxAdapter(
@@ -120,20 +126,24 @@ class DetailPage extends StatelessWidget {
                                       elevation: 0,
                                       shape: const StadiumBorder(),
                                     ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        const Icon(Icons.play_arrow, size: 24),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          'play_now'.tr().toUpperCase(),
-                                          style: const TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: 1.5,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          const Icon(Icons.play_arrow, size: 24),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'play_now'.tr().toUpperCase(),
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 1.5,
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -327,7 +337,12 @@ class DetailPage extends StatelessWidget {
     );
   }
 
-  Widget _buildBackdrop(BuildContext context, String url) {
+  Widget _buildBackdrop(
+    BuildContext context,
+    String url, {
+    String? trailerKey,
+    String title = '',
+  }) {
     final bgColor = Theme.of(context).scaffoldBackgroundColor;
     return Stack(
       fit: StackFit.expand,
@@ -384,6 +399,13 @@ class DetailPage extends StatelessWidget {
             ),
           ),
         ),
+        if (trailerKey != null && trailerKey.isNotEmpty)
+          Center(
+            child: TrailerBackdropButton(
+              trailerKey: trailerKey,
+              title: title,
+            ),
+          ),
       ],
     );
   }

@@ -12,6 +12,7 @@ class TvShowDetail extends Equatable {
   final String overview;
   final List<String> genres;
   final List<Season> seasons;
+  final String? trailerKey;
 
   const TvShowDetail({
     required this.id,
@@ -23,6 +24,7 @@ class TvShowDetail extends Equatable {
     required this.overview,
     required this.genres,
     required this.seasons,
+    this.trailerKey,
   });
 
   @override
@@ -36,5 +38,6 @@ class TvShowDetail extends Equatable {
         overview,
         genres,
         seasons,
+        trailerKey,
       ];
 }

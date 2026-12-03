@@ -10,6 +10,7 @@ class MovieDetail extends Equatable {
   final String overview;
   final List<String> genres;
   final int runtime;
+  final String? trailerKey;
 
   const MovieDetail({
     required this.id,
@@ -21,6 +22,7 @@ class MovieDetail extends Equatable {
     required this.overview,
     required this.genres,
     required this.runtime,
+    this.trailerKey,
   });
 
   @override
@@ -34,5 +36,6 @@ class MovieDetail extends Equatable {
         overview,
         genres,
         runtime,
+        trailerKey,
       ];
 }

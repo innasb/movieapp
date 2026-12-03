@@ -1,5 +1,6 @@
 import '../../domain/entities/tv_show_detail.dart';
 import '../../core/utils/config.dart';
+import '../../core/utils/trailer_helper.dart';
 import 'season_model.dart';
 
 class TvShowDetailModel extends TvShowDetail {
@@ -13,6 +14,7 @@ class TvShowDetailModel extends TvShowDetail {
     required super.overview,
     required super.genres,
     required super.seasons,
+    super.trailerKey,
   });
 
   factory TvShowDetailModel.fromJson(Map<String, dynamic> json) {
@@ -38,6 +40,7 @@ class TvShowDetailModel extends TvShowDetail {
       overview: json['overview'] as String? ?? '',
       genres: parsedGenres,
       seasons: parsedSeasons,
+      trailerKey: extractTrailerKey(json),
     );
   }
 }

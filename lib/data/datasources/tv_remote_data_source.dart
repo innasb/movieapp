@@ -114,7 +114,10 @@ class TvRemoteDataSourceImpl implements TvRemoteDataSource {
   Future<TvShowDetailModel> getTvShowDetail(int id) async {
     try {
       talker.debug('Fetching details for tv show ID: $id');
-      final response = await apiClient.get('/tv/$id');
+      final response = await apiClient.get(
+        '/tv/$id',
+        queryParameters: {'append_to_response': 'videos'},
+      );
       return TvShowDetailModel.fromJson(response.data);
     } catch (e, st) {
       talker.handle(e, st, 'Error fetching tv show detail');

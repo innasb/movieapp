@@ -13,6 +13,7 @@ import '../cubits/tv_show_detail_state.dart';
 import '../cubits/wishlist_cubit.dart';
 import '../cubits/wishlist_state.dart';
 import '../widgets/error_display.dart';
+import '../widgets/trailer_dialog.dart';
 import '../../domain/entities/season.dart';
 import '../../domain/entities/episode.dart';
 
@@ -44,7 +45,12 @@ class TvShowDetailPage extends StatelessWidget {
                     pinned: true,
                     backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                     flexibleSpace: FlexibleSpaceBar(
-                      background: _buildBackdrop(context, tvShow.backdropPath),
+                      background: _buildBackdrop(
+                        context,
+                        tvShow.backdropPath,
+                        trailerKey: tvShow.trailerKey,
+                        title: tvShow.name,
+                      ),
                     ),
                   ),
                   SliverToBoxAdapter(
@@ -141,20 +147,24 @@ class TvShowDetailPage extends StatelessWidget {
                                       elevation: 0,
                                       shape: const StadiumBorder(),
                                     ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        const Icon(Icons.play_arrow, size: 24),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          'PLAY EP ${state.currentSeasonEpisodes.isNotEmpty ? state.currentSeasonEpisodes.first.episodeNumber : 1}',
-                                          style: const TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: 1.5,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          const Icon(Icons.play_arrow, size: 24),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'PLAY EP ${state.currentSeasonEpisodes.isNotEmpty ? state.currentSeasonEpisodes.first.episodeNumber : 1}',
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 1.5,
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -451,7 +461,12 @@ class TvShowDetailPage extends StatelessWidget {
     );
   }
 
-  Widget _buildBackdrop(BuildContext context, String url) {
+  Widget _buildBackdrop(
+    BuildContext context,
+    String url, {
+    String? trailerKey,
+    String title = '',
+  }) {
     final bgColor = Theme.of(context).scaffoldBackgroundColor;
     return Stack(
       fit: StackFit.expand,
@@ -504,6 +519,13 @@ class TvShowDetailPage extends StatelessWidget {
             ),
           ),
         ),
+        if (trailerKey != null && trailerKey.isNotEmpty)
+          Center(
+            child: TrailerBackdropButton(
+              trailerKey: trailerKey,
+              title: title,
+            ),
+          ),
       ],
     );
   }

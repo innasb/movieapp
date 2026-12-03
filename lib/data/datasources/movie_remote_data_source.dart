@@ -230,7 +230,10 @@ class MovieRemoteDataSourceImpl implements MovieRemoteDataSource {
   Future<MovieDetailModel> getMovieDetail(int id) async {
     try {
       talker.debug('Fetching details for movie ID: $id');
-      final response = await apiClient.get('/movie/$id');
+      final response = await apiClient.get(
+        '/movie/$id',
+        queryParameters: {'append_to_response': 'videos'},
+      );
       final detail = MovieDetailModel.fromJson(response.data);
       if (detail.runtime > 0) {
         _runtimeCache[id] = detail.runtime;
