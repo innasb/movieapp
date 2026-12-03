@@ -36,6 +36,8 @@ import '../sync/playback_sync_engine.dart';
 import '../../domain/entities/chat_message.dart';
 import '../../domain/entities/watch_room.dart';
 
+enum _LeaveAction { leave, close }
+
 class WatchRoomPage extends StatefulWidget {
   final String roomId;
   const WatchRoomPage({super.key, required this.roomId});
@@ -581,10 +583,7 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
                 canPop: false,
                 onPopInvokedWithResult: (didPop, _) async {
                   if (didPop) return;
-                  final leave = await _showLeaveDialog(ctx);
-                  if (leave == true && ctx.mounted) {
-                    ctx.read<WatchRoomCubit>().leaveRoom();
-                  }
+                  await _handleLeaveTap(ctx);
                 },
                 child: Scaffold(
                   backgroundColor: Colors.black,
@@ -759,7 +758,8 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
                             bottom: _isFullscreen ? 0 : 58,
                             left: 0,
                             right: 0,
-                            height: MediaQuery.of(ctx).size.height *
+                            height:
+                                MediaQuery.of(ctx).size.height *
                                 (_isFullscreen ? 0.55 : 0.45),
                             child: ChatPanel(
                               roomId: widget.roomId,
@@ -925,10 +925,7 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
 
           // Leave
           _barButton(ctx, Icons.exit_to_app, 'Leave', () async {
-            final leave = await _showLeaveDialog(ctx);
-            if (leave == true && ctx.mounted) {
-              ctx.read<WatchRoomCubit>().leaveRoom();
-            }
+            await _handleLeaveTap(ctx);
           }, color: accent),
         ],
       ),
@@ -1027,7 +1024,8 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
             ),
             tooltip: 'React',
             visualDensity: VisualDensity.compact,
-            onPressed: () => setState(() => _showReactionBar = !_showReactionBar),
+            onPressed: () =>
+                setState(() => _showReactionBar = !_showReactionBar),
           ),
           Stack(
             clipBehavior: Clip.none,
@@ -1085,9 +1083,7 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: isDark
-            ? const Color(0xEE1A1A1E)
-            : const Color(0xFAFAF7F0),
+        color: isDark ? const Color(0xEE1A1A1E) : const Color(0xFAFAF7F0),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: AppTheme.border(ctx)),
         boxShadow: [
@@ -1157,7 +1153,10 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
                     children: [
                       Text(
                         'Room: ',
-                        style: AppTheme.font(color: textSecondary, fontSize: 13),
+                        style: AppTheme.font(
+                          color: textSecondary,
+                          fontSize: 13,
+                        ),
                       ),
                       Text(
                         state.room.roomCode,
@@ -1212,6 +1211,68 @@ class _WatchRoomPageState extends State<WatchRoomPage> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleLeaveTap(BuildContext ctx) async {
+    final cubit = ctx.read<WatchRoomCubit>();
+    final state = cubit.state;
+    if (state is! WatchRoomActive) {
+      cubit.leaveRoom();
+      return;
+    }
+
+    final myUid = AuthService.currentUid;
+    final otherOnlineMembers = state.room.members.values
+        .where((m) => m.uid != myUid && m.isOnline)
+        .toList();
+    final isLastOnlineUser = otherOnlineMembers.isEmpty;
+    final isMovieEnded = _syncEngine?.isEnded ?? false;
+
+    if (isLastOnlineUser && isMovieEnded) {
+      // Movie ended and this is the last user: close immediately without asking.
+      cubit.leaveRoom(closeRoom: true);
+      return;
+    }
+
+    if (isLastOnlineUser) {
+      // Last user and movie has not ended: ask whether to close or just leave.
+      final action = await _showLastUserLeaveDialog(ctx);
+      if (!ctx.mounted || action == null) return;
+      cubit.leaveRoom(closeRoom: action == _LeaveAction.close);
+      return;
+    }
+
+    final leave = await _showLeaveDialog(ctx);
+    if (leave == true && ctx.mounted) {
+      cubit.leaveRoom(closeRoom: false);
+    }
+  }
+
+  Future<_LeaveAction?> _showLastUserLeaveDialog(BuildContext ctx) {
+    final accent = AppTheme.accent(ctx);
+    return showDialog<_LeaveAction>(
+      context: ctx,
+      builder: (c) => PointerInterceptor(
+        child: AlertDialog(
+          title: Text('leave_room'.tr()),
+          content: Text('last_user_leave_confirm'.tr()),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, null),
+              child: Text('cancel'.tr()),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, _LeaveAction.leave),
+              child: Text('just_leave'.tr()),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, _LeaveAction.close),
+              child: Text('close_room'.tr(), style: TextStyle(color: accent)),
+            ),
+          ],
         ),
       ),
     );

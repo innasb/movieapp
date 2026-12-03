@@ -28,7 +28,7 @@ class RoomRemoteDataSource {
   final FirebaseDatabase _database;
 
   RoomRemoteDataSource({FirebaseDatabase? database})
-      : _database = database ?? FirebaseDatabase.instance;
+    : _database = database ?? FirebaseDatabase.instance;
 
   DatabaseReference get _roomsRef => _database.ref('rooms');
   DatabaseReference get _codesRef => _database.ref('roomCodes');
@@ -124,8 +124,9 @@ class RoomRemoteDataSource {
     final displayName = AuthService.displayName;
 
     // Look up room ID from code
-    final codeSnapshot =
-        await _readSnapshot(_codesRef.child(roomCode.toUpperCase()));
+    final codeSnapshot = await _readSnapshot(
+      _codesRef.child(roomCode.toUpperCase()),
+    );
     if (!codeSnapshot.exists || codeSnapshot.value == null) {
       throw Exception('Room not found. Check the code and try again.');
     }
@@ -153,21 +154,24 @@ class RoomRemoteDataSource {
 
     // Set up disconnect hooks (non-blocking timeout so Web never stalls)
     try {
-      await _setupDisconnectHooks(roomId, uid)
-          .timeout(const Duration(seconds: 3));
+      await _setupDisconnectHooks(
+        roomId,
+        uid,
+      ).timeout(const Duration(seconds: 3));
     } catch (_) {}
 
     final roomData = Map<dynamic, dynamic>.from(roomSnapshot.value as Map);
     final members = Map<dynamic, dynamic>.from(
-        (roomData['members'] as Map?) ?? <dynamic, dynamic>{});
+      (roomData['members'] as Map?) ?? <dynamic, dynamic>{},
+    );
     members[uid] = memberMap;
     roomData['members'] = members;
 
     return WatchRoomModel.fromMap(roomId, roomData);
   }
 
-  /// Leave a room. Cleans up if last member.
-  Future<void> leaveRoom(String roomId) async {
+  /// Leave a room. Deletes the room only when [closeRoom] is true.
+  Future<void> leaveRoom(String roomId, {bool closeRoom = false}) async {
     final uid = AuthService.currentUid;
     if (uid.isEmpty) return;
 
@@ -180,13 +184,9 @@ class RoomRemoteDataSource {
       await memberRef.child('lastSeen').onDisconnect().cancel();
     } catch (_) {}
 
-    // Remove member
-    await memberRef.remove();
-
-    // Check if room is now empty
-    final membersSnapshot = await _roomsRef.child('$roomId/members').get();
-    if (!membersSnapshot.exists ||
-        (membersSnapshot.value as Map?)?.isEmpty == true) {
+    if (closeRoom) {
+      // Remove member
+      await memberRef.remove();
       // Get room code before deleting
       final roomSnapshot = await _roomsRef.child(roomId).get();
       if (roomSnapshot.exists) {
@@ -199,9 +199,8 @@ class RoomRemoteDataSource {
       // Delete the room
       await _roomsRef.child(roomId).remove();
     } else {
-      // Pause playback when someone leaves — at the position the room is at
-      // right now (computed from the authoritative state), so the others
-      // don't jump back to a stale timestamp.
+      // Pause playback before removing member so updatePlaybackState doesn't
+      // recreate a ghost lastSeen entry under members/$uid.
       final psSnap = await _roomsRef.child('$roomId/playbackState').get();
       int? positionMs;
       if (psSnap.exists && psSnap.value is Map) {
@@ -215,6 +214,8 @@ class RoomRemoteDataSource {
         originId: 'leave-$uid',
         reason: 'user_left',
       );
+      // Remove member while keeping the room open
+      await memberRef.remove();
     }
   }
 
@@ -280,9 +281,9 @@ class RoomRemoteDataSource {
     await _roomsRef.child('$roomId/playbackState').update(updates);
 
     // Update member's lastSeen
-    await _roomsRef.child('$roomId/members/$uid/lastSeen').set(
-      ServerValue.timestamp,
-    );
+    await _roomsRef
+        .child('$roomId/members/$uid/lastSeen')
+        .set(ServerValue.timestamp);
   }
 
   /// Publish whether this member's player is buffering.
@@ -305,9 +306,7 @@ class RoomRemoteDataSource {
 
     await memberRef.child('isOnline').onDisconnect().set(false);
     await memberRef.child('buffering').onDisconnect().set(false);
-    await memberRef.child('lastSeen').onDisconnect().set(
-      ServerValue.timestamp,
-    );
+    await memberRef.child('lastSeen').onDisconnect().set(ServerValue.timestamp);
   }
 
   /// Mark a member as online (used for reconnection).

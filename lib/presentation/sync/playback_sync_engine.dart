@@ -47,6 +47,7 @@ class PlaybackSyncEngine {
   bool _localIsPlaying = false;
   int _localPositionMs = 0;
   bool _isLocalBuffering = false;
+  bool _isEnded = false;
 
   PlaybackSyncEngine({
     required this.player,
@@ -64,6 +65,7 @@ class PlaybackSyncEngine {
   bool get isRemoteUpdate => DateTime.now().isBefore(_remoteGuardUntil);
   int get localPositionMs => _localPositionMs;
   bool get localIsPlaying => _localIsPlaying;
+  bool get isEnded => _isEnded;
 
   void _armRemoteGuard([Duration? duration]) {
     _remoteGuardUntil = DateTime.now().add(duration ?? remoteGuardDuration);
@@ -205,6 +207,16 @@ class PlaybackSyncEngine {
 
   void _onPlayerEvent(PlayerEvent ev) {
     _localPositionMs = ev.positionMs;
+
+    if (ev.type == 'ended') {
+      _isEnded = true;
+    } else if (ev.durationMs != null && ev.durationMs! > 10000) {
+      if (ev.positionMs >= ev.durationMs! - 2000) {
+        _isEnded = true;
+      } else if (ev.positionMs < ev.durationMs! - 5000) {
+        _isEnded = false;
+      }
+    }
 
     if (ev.type == 'timeupdate') {
       if (_isLocalBuffering) {

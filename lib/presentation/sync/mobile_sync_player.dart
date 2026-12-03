@@ -20,6 +20,7 @@ class MobileSyncPlayer implements SyncPlayer {
   Timer? _pollTimer;
 
   bool _lastPaused = true;
+  bool _lastEnded = false;
   int _lastPositionMs = -1;
   bool _disposed = false;
 
@@ -49,6 +50,7 @@ class MobileSyncPlayer implements SyncPlayer {
   return JSON.stringify({
     found: true,
     paused: video.paused,
+    ended: !!video.ended,
     currentTime: video.currentTime,
     duration: video.duration || 0
   });
@@ -124,10 +126,18 @@ class MobileSyncPlayer implements SyncPlayer {
       if (data is! Map || data['found'] != true) return;
 
       final paused = data['paused'] as bool;
+      final ended = data['ended'] as bool? ?? false;
       final currentTime = (data['currentTime'] as num).toDouble();
       final duration = (data['duration'] as num?)?.toDouble();
       final posMs = (currentTime * 1000).round();
       final durMs = duration != null ? (duration * 1000).round() : null;
+
+      if (ended && !_lastEnded) {
+        _lastEnded = true;
+        _eventsCtrl.add(PlayerEvent('ended', posMs, durationMs: durMs));
+      } else if (!ended) {
+        _lastEnded = false;
+      }
 
       // Emit play/pause transitions
       if (paused != _lastPaused) {

@@ -40,6 +40,9 @@
     "watch_together_info": "Les deux écrans seront mis en pause si l'un s'arrête ou perd la connexion.",
     "leave_room": "Quitter la salle",
     "leave_room_confirm": "Êtes-vous sûr de vouloir quitter cette salle ?",
+    "last_user_leave_confirm": "Vous êtes la dernière personne dans cette salle. Voulez-vous la fermer ou simplement la quitter ?",
+    "just_leave": "Quitter seulement",
+    "close_room": "Fermer la salle",
     "cancel": "Annuler",
     "leave": "Quitter"
 }

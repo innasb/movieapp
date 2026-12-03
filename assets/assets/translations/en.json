@@ -40,6 +40,9 @@
     "watch_together_info": "Both screens will be paused if one person stops or loses connection.",
     "leave_room": "Leave Room",
     "leave_room_confirm": "Are you sure you want to leave this room?",
+    "last_user_leave_confirm": "You are the last person in this room. Do you want to close it or just leave?",
+    "just_leave": "Just Leave",
+    "close_room": "Close Room",
     "cancel": "Cancel",
     "leave": "Leave"
 }
