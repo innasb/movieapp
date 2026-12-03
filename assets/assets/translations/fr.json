@@ -49,5 +49,15 @@
     "enter_username": "Entrez votre nom d'utilisateur",
     "save": "Enregistrer",
     "username_updated": "Nom d'utilisateur mis à jour",
-    "username_empty_error": "Le nom d'utilisateur ne peut pas être vide"
+    "username_empty_error": "Le nom d'utilisateur ne peut pas être vide",
+    "wishlist": "Liste d'envies",
+    "wishlist_empty": "Votre liste d'envies est vide",
+    "wishlist_empty_desc": "Enregistrez les films que vous souhaitez regarder plus tard en appuyant sur le bouton signet d'un film.",
+    "clear_wishlist": "Vider la liste",
+    "clear_wishlist_confirm": "Êtes-vous sûr de vouloir supprimer tous les films de votre liste d'envies ?",
+    "clear": "Vider",
+    "added_to_wishlist": "Ajouté à la liste d'envies",
+    "removed_from_wishlist": "Retiré de la liste d'envies",
+    "popular": "Populaires",
+    "upcoming": "À venir"
 }

@@ -49,5 +49,15 @@
     "enter_username": "أدخل اسم المستخدم",
     "save": "حفظ",
     "username_updated": "تم تحديث اسم المستخدم",
-    "username_empty_error": "لا يمكن أن يكون اسم المستخدم فارغًا"
+    "username_empty_error": "لا يمكن أن يكون اسم المستخدم فارغًا",
+    "wishlist": "المفضلة",
+    "wishlist_empty": "قائمة المفضلة فارغة",
+    "wishlist_empty_desc": "احفظ الأفلام التي تريد مشاهدتها لاحقًا بالضغط على زر الحفظ في أي فيلم.",
+    "clear_wishlist": "مسح القائمة",
+    "clear_wishlist_confirm": "هل أنت متأكد من إزالة جميع الأفلام من قائمة المفضلة؟",
+    "clear": "مسح",
+    "added_to_wishlist": "تمت الإضافة إلى المفضلة",
+    "removed_from_wishlist": "تمت الإزالة من المفضلة",
+    "popular": "الأكثر شعبية",
+    "upcoming": "قريبًا"
 }
