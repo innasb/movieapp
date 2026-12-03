@@ -1,7 +1,5 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../../core/theme/app_theme.dart';
@@ -12,40 +10,106 @@ import '../cubits/movie_detail_cubit.dart';
 import '../cubits/movie_detail_state.dart';
 import '../cubits/wishlist_cubit.dart';
 import '../cubits/wishlist_state.dart';
+import '../widgets/cinematic_backdrop.dart';
 import '../widgets/error_display.dart';
-import '../widgets/trailer_dialog.dart';
+import '../widgets/shimmer_loading.dart';
 
-class DetailPage extends StatelessWidget {
+class DetailPage extends StatefulWidget {
   final int movieId;
+  final DetailHeroArgs? heroArgs;
 
-  const DetailPage({super.key, required this.movieId});
+  const DetailPage({super.key, required this.movieId, this.heroArgs});
+
+  @override
+  State<DetailPage> createState() => _DetailPageState();
+}
+
+class _DetailPageState extends State<DetailPage> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final expandedHeight = MediaQuery.of(context).size.height * 0.5;
+
     return BlocProvider(
-      create: (_) => sl<MovieDetailCubit>()..loadMovieDetail(movieId),
+      create: (_) => sl<MovieDetailCubit>()..loadMovieDetail(widget.movieId),
       child: Scaffold(
         body: BlocBuilder<MovieDetailCubit, MovieDetailState>(
           builder: (context, state) {
             if (state is MovieDetailLoading) {
-              return const Center(
-                child: CircularProgressIndicator(color: Color(0xFFD4A843)),
-              );
+              if (widget.heroArgs != null) {
+                return CustomScrollView(
+                  controller: _scrollController,
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  slivers: [
+                    SliverAppBar(
+                      expandedHeight: expandedHeight,
+                      pinned: true,
+                      stretch: true,
+                      backgroundColor:
+                          Theme.of(context).scaffoldBackgroundColor,
+                      flexibleSpace: FlexibleSpaceBar(
+                        collapseMode: CollapseMode.pin,
+                        stretchModes: const [
+                          StretchMode.zoomBackground,
+                          StretchMode.blurBackground,
+                        ],
+                        background: CinematicParallaxBackdrop(
+                          scrollController: _scrollController,
+                          expandedHeight: expandedHeight,
+                          heroTag: widget.heroArgs!.heroTag,
+                          initialImageUrl: widget.heroArgs!.posterUrl,
+                          backdropUrl: widget.heroArgs!.backdropUrl,
+                          title: widget.heroArgs!.title,
+                        ),
+                      ),
+                    ),
+                    const SliverToBoxAdapter(
+                      child: DetailShimmerLoading(),
+                    ),
+                  ],
+                );
+              }
+              return const DetailShimmerLoading(includeBackdrop: true);
             } else if (state is MovieDetailLoaded) {
               final movie = state.movie;
               final textColor =
                   Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white;
 
               return CustomScrollView(
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
                 slivers: [
                   SliverAppBar(
-                    expandedHeight: MediaQuery.of(context).size.height * 0.5,
+                    expandedHeight: expandedHeight,
                     pinned: true,
+                    stretch: true,
                     backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                     flexibleSpace: FlexibleSpaceBar(
-                      background: _buildBackdrop(
-                        context,
-                        movie.backdropPath,
+                      collapseMode: CollapseMode.pin,
+                      stretchModes: const [
+                        StretchMode.zoomBackground,
+                        StretchMode.blurBackground,
+                      ],
+                      background: CinematicParallaxBackdrop(
+                        scrollController: _scrollController,
+                        expandedHeight: expandedHeight,
+                        heroTag: widget.heroArgs?.heroTag,
+                        initialImageUrl:
+                            widget.heroArgs?.posterUrl.isNotEmpty == true
+                                ? widget.heroArgs!.posterUrl
+                                : movie.posterPath,
+                        backdropUrl: movie.backdropPath,
                         trailerKey: movie.trailerKey,
                         title: movie.title,
                       ),
@@ -116,7 +180,7 @@ class DetailPage extends StatelessWidget {
                                   height: 54,
                                   child: ElevatedButton(
                                     onPressed: () {
-                                      context.push('/player/$movieId');
+                                      context.push('/player/${widget.movieId}');
                                     },
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppTheme.isDark(context)
@@ -246,7 +310,7 @@ class DetailPage extends StatelessWidget {
                                     customBorder: const CircleBorder(),
                                     onTap: () {
                                       context.push(
-                                        '/watch-together/movie/$movieId?title=${Uri.encodeComponent(movie.title)}',
+                                        '/watch-together/movie/${widget.movieId}?title=${Uri.encodeComponent(movie.title)}',
                                       );
                                     },
                                     child: Center(
@@ -326,7 +390,7 @@ class DetailPage extends StatelessWidget {
               return ErrorDisplay(
                 message: state.message,
                 onRetry: () {
-                  context.read<MovieDetailCubit>().loadMovieDetail(movieId);
+                  context.read<MovieDetailCubit>().loadMovieDetail(widget.movieId);
                 },
               );
             }
@@ -334,79 +398,6 @@ class DetailPage extends StatelessWidget {
           },
         ),
       ),
-    );
-  }
-
-  Widget _buildBackdrop(
-    BuildContext context,
-    String url, {
-    String? trailerKey,
-    String title = '',
-  }) {
-    final bgColor = Theme.of(context).scaffoldBackgroundColor;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (url.isNotEmpty)
-          CachedNetworkImage(
-            imageUrl: url,
-            fit: BoxFit.cover,
-            placeholder: (context, url) => Container(color: Colors.grey[900]),
-            errorWidget: (context, url, error) =>
-                Container(color: Colors.grey[900]),
-          )
-        else
-          Container(color: Colors.grey[900]),
-
-        // Gradient for seamless transition to dark scaffold body
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.black.withOpacity(
-                    0.1,
-                  ), // Lighter top for prestige look
-                  Colors.transparent,
-                  bgColor, // Matches Scaffold background
-                ],
-                stops: const [0.0, 0.5, 1.0],
-              ),
-            ),
-          ),
-        ),
-
-        // Glassmorphism effect overlay at bottom of backdrop
-        Positioned(
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: 80,
-          child: ClipRRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [bgColor, bgColor.withOpacity(0.0)],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (trailerKey != null && trailerKey.isNotEmpty)
-          Center(
-            child: TrailerBackdropButton(
-              trailerKey: trailerKey,
-              title: title,
-            ),
-          ),
-      ],
     );
   }
 }

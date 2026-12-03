@@ -8,6 +8,7 @@ import '../cubits/wishlist_cubit.dart';
 import '../cubits/wishlist_state.dart';
 import '../widgets/movie_card.dart';
 import '../widgets/tv_show_card.dart';
+import '../widgets/cinematic_backdrop.dart';
 
 class WishlistPage extends StatelessWidget {
   const WishlistPage({super.key});
@@ -157,11 +158,29 @@ class WishlistPage extends StatelessWidget {
                     child: isTv
                         ? TvShowCard(
                             tvShow: item.toTvShow(),
-                            onTap: () => context.push('/tv_detail/${item.id}'),
+                            heroTag: 'wishlist_tv_${item.id}',
+                            onTap: () => context.push(
+                              '/tv_detail/${item.id}',
+                              extra: DetailHeroArgs(
+                                heroTag: 'wishlist_tv_${item.id}',
+                                posterUrl: item.posterPath,
+                                backdropUrl: item.backdropPath,
+                                title: item.title,
+                              ),
+                            ),
                           )
                         : MovieCard(
                             movie: item.toMovie(),
-                            onTap: () => context.push('/detail/${item.id}'),
+                            heroTag: 'wishlist_movie_${item.id}',
+                            onTap: () => context.push(
+                              '/detail/${item.id}',
+                              extra: DetailHeroArgs(
+                                heroTag: 'wishlist_movie_${item.id}',
+                                posterUrl: item.posterPath,
+                                backdropUrl: item.backdropPath,
+                                title: item.title,
+                              ),
+                            ),
                           ),
                   ),
                   Positioned(

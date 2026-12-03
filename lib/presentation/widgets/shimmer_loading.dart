@@ -157,3 +157,82 @@ class HomeShimmerLoading extends StatelessWidget {
     );
   }
 }
+
+/// Shimmer skeleton matching the Movie / TV Show detail page content below the backdrop.
+class DetailShimmerLoading extends StatelessWidget {
+  final bool includeBackdrop;
+
+  const DetailShimmerLoading({super.key, this.includeBackdrop = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const ShimmerBox(width: 240, height: 30, borderRadius: 8),
+          const SizedBox(height: 14),
+          Row(
+            children: const [
+              ShimmerBox(width: 48, height: 16, borderRadius: 4),
+              SizedBox(width: 16),
+              ShimmerBox(width: 54, height: 20, borderRadius: 4),
+              SizedBox(width: 16),
+              ShimmerBox(width: 48, height: 16, borderRadius: 4),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: const [
+              Expanded(
+                child: ShimmerBox(height: 54, borderRadius: 27),
+              ),
+              SizedBox(width: 12),
+              ShimmerBox(width: 54, height: 54, borderRadius: 27),
+              SizedBox(width: 12),
+              ShimmerBox(width: 54, height: 54, borderRadius: 27),
+            ],
+          ),
+          const SizedBox(height: 32),
+          const ShimmerBox(width: 110, height: 22, borderRadius: 6),
+          const SizedBox(height: 14),
+          const ShimmerBox(width: double.infinity, height: 14, borderRadius: 4),
+          const SizedBox(height: 8),
+          const ShimmerBox(width: double.infinity, height: 14, borderRadius: 4),
+          const SizedBox(height: 8),
+          const ShimmerBox(width: double.infinity, height: 14, borderRadius: 4),
+          const SizedBox(height: 8),
+          const ShimmerBox(width: 200, height: 14, borderRadius: 4),
+          const SizedBox(height: 24),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: const [
+              ShimmerBox(width: 84, height: 34, borderRadius: 20),
+              ShimmerBox(width: 96, height: 34, borderRadius: 20),
+              ShimmerBox(width: 76, height: 34, borderRadius: 20),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (!includeBackdrop) return content;
+
+    return SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ShimmerBox(
+            width: double.infinity,
+            height: MediaQuery.sizeOf(context).height * 0.5,
+            borderRadius: 0,
+          ),
+          content,
+        ],
+      ),
+    );
+  }
+}

@@ -2,13 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/movie.dart';
+import 'cinematic_backdrop.dart';
 import 'shimmer_loading.dart';
 
 class MovieCard extends StatelessWidget {
   final Movie movie;
   final VoidCallback onTap;
+  final String? heroTag;
 
-  const MovieCard({super.key, required this.movie, required this.onTap});
+  const MovieCard({
+    super.key,
+    required this.movie,
+    required this.onTap,
+    this.heroTag,
+  });
 
   String _formatDuration(int minutes) {
     final hours = minutes ~/ 60;
@@ -46,23 +53,7 @@ class MovieCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   // Poster image
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: CachedNetworkImage(
-                      imageUrl: movie.posterPath,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) =>
-                          const ShimmerBox(borderRadius: 12),
-                      errorWidget: (context, url, error) => Container(
-                        color: AppTheme.surface(context),
-                        child: Icon(
-                          Icons.movie,
-                          color: AppTheme.textSecondary(context).withOpacity(0.3),
-                          size: 32,
-                        ),
-                      ),
-                    ),
-                  ),
+                  _buildPosterImage(context),
 
                   // Subtle bottom gradient inside poster
                   Positioned.fill(
@@ -156,6 +147,33 @@ class MovieCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPosterImage(BuildContext context) {
+    final poster = ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: CachedNetworkImage(
+        imageUrl: movie.posterPath,
+        fit: BoxFit.cover,
+        placeholder: (context, url) => const ShimmerBox(borderRadius: 12),
+        errorWidget: (context, url, error) => Container(
+          color: AppTheme.surface(context),
+          child: Icon(
+            Icons.movie,
+            color: AppTheme.textSecondary(context).withOpacity(0.3),
+            size: 32,
+          ),
+        ),
+      ),
+    );
+
+    if (heroTag == null || heroTag!.isEmpty) return poster;
+
+    return Hero(
+      tag: heroTag!,
+      flightShuttleBuilder: posterToBackdropFlightShuttle,
+      child: poster,
     );
   }
 }

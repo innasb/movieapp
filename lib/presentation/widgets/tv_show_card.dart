@@ -2,13 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/tv_show.dart';
+import 'cinematic_backdrop.dart';
 import 'shimmer_loading.dart';
 
 class TvShowCard extends StatelessWidget {
   final TvShow tvShow;
   final VoidCallback onTap;
+  final String? heroTag;
 
-  const TvShowCard({super.key, required this.tvShow, required this.onTap});
+  const TvShowCard({
+    super.key,
+    required this.tvShow,
+    required this.onTap,
+    this.heroTag,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -28,23 +35,7 @@ class TvShowCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: CachedNetworkImage(
-                      imageUrl: tvShow.posterPath,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) =>
-                          const ShimmerBox(borderRadius: 12),
-                      errorWidget: (context, url, error) => Container(
-                        color: AppTheme.surface(context),
-                        child: Icon(
-                          Icons.tv,
-                          color: AppTheme.textSecondary(context).withOpacity(0.3),
-                          size: 32,
-                        ),
-                      ),
-                    ),
-                  ),
+                  _buildPosterImage(context),
 
                   // Subtle bottom gradient inside poster
                   Positioned.fill(
@@ -138,6 +129,33 @@ class TvShowCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPosterImage(BuildContext context) {
+    final poster = ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: CachedNetworkImage(
+        imageUrl: tvShow.posterPath,
+        fit: BoxFit.cover,
+        placeholder: (context, url) => const ShimmerBox(borderRadius: 12),
+        errorWidget: (context, url, error) => Container(
+          color: AppTheme.surface(context),
+          child: Icon(
+            Icons.tv,
+            color: AppTheme.textSecondary(context).withOpacity(0.3),
+            size: 32,
+          ),
+        ),
+      ),
+    );
+
+    if (heroTag == null || heroTag!.isEmpty) return poster;
+
+    return Hero(
+      tag: heroTag!,
+      flightShuttleBuilder: posterToBackdropFlightShuttle,
+      child: poster,
     );
   }
 }

@@ -25,6 +25,7 @@ import 'presentation/pages/watch_together_page.dart';
 import 'presentation/pages/watch_room_page.dart';
 import 'presentation/pages/splash_screen.dart';
 import 'presentation/pages/notifications_page.dart';
+import 'presentation/widgets/cinematic_backdrop.dart';
 
 import 'core/utils/webview_registry.dart'
     if (dart.library.html) 'core/utils/webview_registry_web.dart';
@@ -102,6 +103,29 @@ void main() async {
   );
 }
 
+CustomTransitionPage<void> _buildCinematicDetailPage(
+  GoRouterState state,
+  Widget child,
+) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 600),
+    reverseTransitionDuration: const Duration(milliseconds: 550),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: child,
+      );
+    },
+  );
+}
+
 final GoRouter _router = GoRouter(
   navigatorKey: _rootNavigatorKey,
   initialLocation: '/splash',
@@ -156,17 +180,29 @@ final GoRouter _router = GoRouter(
     GoRoute(
       path: '/detail/:id',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) {
+      pageBuilder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
-        return DetailPage(movieId: id);
+        final heroArgs = state.extra is DetailHeroArgs
+            ? state.extra as DetailHeroArgs
+            : null;
+        return _buildCinematicDetailPage(
+          state,
+          DetailPage(movieId: id, heroArgs: heroArgs),
+        );
       },
     ),
     GoRoute(
       path: '/tv_detail/:id',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) {
+      pageBuilder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
-        return TvShowDetailPage(tvShowId: id);
+        final heroArgs = state.extra is DetailHeroArgs
+            ? state.extra as DetailHeroArgs
+            : null;
+        return _buildCinematicDetailPage(
+          state,
+          TvShowDetailPage(tvShowId: id, heroArgs: heroArgs),
+        );
       },
     ),
     GoRoute(

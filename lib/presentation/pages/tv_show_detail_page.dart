@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -12,42 +11,109 @@ import '../cubits/tv_show_detail_cubit.dart';
 import '../cubits/tv_show_detail_state.dart';
 import '../cubits/wishlist_cubit.dart';
 import '../cubits/wishlist_state.dart';
+import '../widgets/cinematic_backdrop.dart';
 import '../widgets/error_display.dart';
-import '../widgets/trailer_dialog.dart';
+import '../widgets/shimmer_loading.dart';
 import '../../domain/entities/season.dart';
 import '../../domain/entities/episode.dart';
 
-class TvShowDetailPage extends StatelessWidget {
+class TvShowDetailPage extends StatefulWidget {
   final int tvShowId;
+  final DetailHeroArgs? heroArgs;
 
-  const TvShowDetailPage({super.key, required this.tvShowId});
+  const TvShowDetailPage({super.key, required this.tvShowId, this.heroArgs});
+
+  @override
+  State<TvShowDetailPage> createState() => _TvShowDetailPageState();
+}
+
+class _TvShowDetailPageState extends State<TvShowDetailPage> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final expandedHeight = MediaQuery.of(context).size.height * 0.5;
+
     return BlocProvider(
-      create: (_) => sl<TvShowDetailCubit>()..loadTvShowDetail(tvShowId),
+      create: (_) =>
+          sl<TvShowDetailCubit>()..loadTvShowDetail(widget.tvShowId),
       child: Scaffold(
         body: BlocBuilder<TvShowDetailCubit, TvShowDetailState>(
           builder: (context, state) {
             if (state is TvShowDetailLoading || state is TvShowDetailInitial) {
-              return const Center(
-                child: CircularProgressIndicator(color: Color(0xFFD4A843)),
-              );
+              if (widget.heroArgs != null) {
+                return CustomScrollView(
+                  controller: _scrollController,
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  slivers: [
+                    SliverAppBar(
+                      expandedHeight: expandedHeight,
+                      pinned: true,
+                      stretch: true,
+                      backgroundColor:
+                          Theme.of(context).scaffoldBackgroundColor,
+                      flexibleSpace: FlexibleSpaceBar(
+                        collapseMode: CollapseMode.pin,
+                        stretchModes: const [
+                          StretchMode.zoomBackground,
+                          StretchMode.blurBackground,
+                        ],
+                        background: CinematicParallaxBackdrop(
+                          scrollController: _scrollController,
+                          expandedHeight: expandedHeight,
+                          heroTag: widget.heroArgs!.heroTag,
+                          initialImageUrl: widget.heroArgs!.posterUrl,
+                          backdropUrl: widget.heroArgs!.backdropUrl,
+                          title: widget.heroArgs!.title,
+                        ),
+                      ),
+                    ),
+                    const SliverToBoxAdapter(
+                      child: DetailShimmerLoading(),
+                    ),
+                  ],
+                );
+              }
+              return const DetailShimmerLoading(includeBackdrop: true);
             } else if (state is TvShowDetailLoaded) {
               final tvShow = state.tvShow;
               final textColor =
                   Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white;
 
               return CustomScrollView(
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
                 slivers: [
                   SliverAppBar(
-                    expandedHeight: MediaQuery.of(context).size.height * 0.5,
+                    expandedHeight: expandedHeight,
                     pinned: true,
+                    stretch: true,
                     backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                     flexibleSpace: FlexibleSpaceBar(
-                      background: _buildBackdrop(
-                        context,
-                        tvShow.backdropPath,
+                      collapseMode: CollapseMode.pin,
+                      stretchModes: const [
+                        StretchMode.zoomBackground,
+                        StretchMode.blurBackground,
+                      ],
+                      background: CinematicParallaxBackdrop(
+                        scrollController: _scrollController,
+                        expandedHeight: expandedHeight,
+                        heroTag: widget.heroArgs?.heroTag,
+                        initialImageUrl:
+                            widget.heroArgs?.posterUrl.isNotEmpty == true
+                                ? widget.heroArgs!.posterUrl
+                                : tvShow.posterPath,
+                        backdropUrl: tvShow.backdropPath,
                         trailerKey: tvShow.trailerKey,
                         title: tvShow.name,
                       ),
@@ -135,9 +201,9 @@ class TvShowDetailPage extends StatelessWidget {
                                       final ep = state.currentSeasonEpisodes.isNotEmpty
                                           ? state.currentSeasonEpisodes.first.episodeNumber
                                           : 1;
-                                      context.push(
-                                        '/player/tv/$tvShowId/${state.selectedSeasonNumber}/$ep',
-                                      );
+                                        context.push(
+                                          '/player/tv/${widget.tvShowId}/${state.selectedSeasonNumber}/$ep',
+                                        );
                                     },
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppTheme.isDark(context)
@@ -264,7 +330,7 @@ class TvShowDetailPage extends StatelessWidget {
                                   child: InkWell(
                                     customBorder: const CircleBorder(),
                                     onTap: () {
-                                      context.push('/watch-together/tv/$tvShowId');
+                                      context.push('/watch-together/tv/${widget.tvShowId}');
                                     },
                                     child: Center(
                                       child: Icon(
@@ -335,9 +401,9 @@ class TvShowDetailPage extends StatelessWidget {
                                     );
                                   }).toList(),
                                   onChanged: (int? newValue) {
-                                    if (newValue != null && newValue != state.selectedSeasonNumber) {
-                                      context.read<TvShowDetailCubit>().loadSeasonEpisodes(tvShowId, newValue);
-                                    }
+                                      if (newValue != null && newValue != state.selectedSeasonNumber) {
+                                        context.read<TvShowDetailCubit>().loadSeasonEpisodes(widget.tvShowId, newValue);
+                                      }
                                   },
                                 ),
                             ],
@@ -375,7 +441,7 @@ class TvShowDetailPage extends StatelessWidget {
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
                           final episode = state.currentSeasonEpisodes[index];
-                          return _buildEpisodeItem(context, episode, tvShowId, state.selectedSeasonNumber);
+                          return _buildEpisodeItem(context, episode, widget.tvShowId, state.selectedSeasonNumber);
                         },
                         childCount: state.currentSeasonEpisodes.length,
                       ),
@@ -388,7 +454,7 @@ class TvShowDetailPage extends StatelessWidget {
               return ErrorDisplay(
                 message: state.message,
                 onRetry: () {
-                  context.read<TvShowDetailCubit>().loadTvShowDetail(tvShowId);
+                  context.read<TvShowDetailCubit>().loadTvShowDetail(widget.tvShowId);
                 },
               );
             }
@@ -458,75 +524,6 @@ class TvShowDetailPage extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildBackdrop(
-    BuildContext context,
-    String url, {
-    String? trailerKey,
-    String title = '',
-  }) {
-    final bgColor = Theme.of(context).scaffoldBackgroundColor;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (url.isNotEmpty)
-          CachedNetworkImage(
-            imageUrl: url,
-            fit: BoxFit.cover,
-            placeholder: (context, url) => Container(color: Colors.grey[900]),
-            errorWidget: (context, url, error) =>
-                Container(color: Colors.grey[900]),
-          )
-        else
-          Container(color: Colors.grey[900]),
-
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.black.withOpacity(0.1),
-                  Colors.transparent,
-                  bgColor,
-                ],
-                stops: const [0.0, 0.5, 1.0],
-              ),
-            ),
-          ),
-        ),
-
-        Positioned(
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: 80,
-          child: ClipRRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [bgColor, bgColor.withOpacity(0.0)],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (trailerKey != null && trailerKey.isNotEmpty)
-          Center(
-            child: TrailerBackdropButton(
-              trailerKey: trailerKey,
-              title: title,
-            ),
-          ),
-      ],
     );
   }
 }

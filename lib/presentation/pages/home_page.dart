@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../cubits/home_cubit.dart';
 import '../cubits/home_state.dart';
 import '../widgets/movie_card.dart';
+import '../widgets/cinematic_backdrop.dart';
 import '../widgets/error_display.dart';
 import '../widgets/shimmer_loading.dart';
 import 'package:go_router/go_router.dart';
@@ -266,14 +267,22 @@ class _HomeViewState extends State<_HomeView> {
                         child: _buildSectionHeader(context, 'trending_now'.tr().toUpperCase()),
                       ),
                       SliverToBoxAdapter(
-                        child: _buildHorizontalMovieList(context, state.trendingMovies),
+                        child: _buildHorizontalMovieList(
+                          context,
+                          state.trendingMovies,
+                          sectionKey: 'home_trending',
+                        ),
                       ),
                       if (state.topRatedMovies.isNotEmpty) ...[
                         SliverToBoxAdapter(
                           child: _buildSectionHeader(context, 'top_rated'.tr().toUpperCase()),
                         ),
                         SliverToBoxAdapter(
-                          child: _buildHorizontalMovieList(context, state.topRatedMovies),
+                          child: _buildHorizontalMovieList(
+                            context,
+                            state.topRatedMovies,
+                            sectionKey: 'home_top_rated',
+                          ),
                         ),
                       ],
                       if (state.recentMovies.isNotEmpty) ...[
@@ -281,7 +290,11 @@ class _HomeViewState extends State<_HomeView> {
                           child: _buildSectionHeader(context, 'recent_movies'.tr().toUpperCase()),
                         ),
                         SliverToBoxAdapter(
-                          child: _buildHorizontalMovieList(context, state.recentMovies),
+                          child: _buildHorizontalMovieList(
+                            context,
+                            state.recentMovies,
+                            sectionKey: 'home_recent',
+                          ),
                         ),
                       ],
                     ] else ...[
@@ -395,8 +408,19 @@ class _HomeViewState extends State<_HomeView> {
     final isDark = AppTheme.isDark(context);
     final canvas = AppTheme.canvas(context);
 
+    final bannerHeroTag = 'home_banner_${heroMovie.id}';
     return GestureDetector(
-      onTap: () => context.push('/detail/${heroMovie.id}'),
+      onTap: () => context.push(
+        '/detail/${heroMovie.id}',
+        extra: DetailHeroArgs(
+          heroTag: bannerHeroTag,
+          posterUrl: heroMovie.backdropPath.isNotEmpty
+              ? heroMovie.backdropPath
+              : heroMovie.posterPath,
+          backdropUrl: heroMovie.backdropPath,
+          title: heroMovie.title,
+        ),
+      ),
       child: SizedBox(
         height: size.height * 0.48,
         width: double.infinity,
@@ -405,11 +429,14 @@ class _HomeViewState extends State<_HomeView> {
           children: [
             // Backdrop image
             if (heroMovie.backdropPath.isNotEmpty)
-              CachedNetworkImage(
-                imageUrl: heroMovie.backdropPath,
-                fit: BoxFit.cover,
-                placeholder: (_, __) => Container(color: AppTheme.surface(context)),
-                errorWidget: (_, __, ___) => Container(color: AppTheme.surface(context)),
+              Hero(
+                tag: bannerHeroTag,
+                child: CachedNetworkImage(
+                  imageUrl: heroMovie.backdropPath,
+                  fit: BoxFit.cover,
+                  placeholder: (_, __) => Container(color: AppTheme.surface(context)),
+                  errorWidget: (_, __, ___) => Container(color: AppTheme.surface(context)),
+                ),
               )
             else
               Container(color: AppTheme.surface(context)),
@@ -729,7 +756,11 @@ class _HomeViewState extends State<_HomeView> {
   }
 
   // ── Horizontal Movie List ──
-  Widget _buildHorizontalMovieList(BuildContext context, List movies) {
+  Widget _buildHorizontalMovieList(
+    BuildContext context,
+    List movies, {
+    required String sectionKey,
+  }) {
     return SizedBox(
       height: 290,
       child: ListView.builder(
@@ -738,12 +769,22 @@ class _HomeViewState extends State<_HomeView> {
         itemCount: movies.length,
         itemBuilder: (context, index) {
           final movie = movies[index];
+          final heroTag = '${sectionKey}_${movie.id}';
           return Container(
             width: 140,
             margin: const EdgeInsets.only(right: 16),
             child: MovieCard(
               movie: movie,
-              onTap: () => context.push('/detail/${movie.id}'),
+              heroTag: heroTag,
+              onTap: () => context.push(
+                '/detail/${movie.id}',
+                extra: DetailHeroArgs(
+                  heroTag: heroTag,
+                  posterUrl: movie.posterPath,
+                  backdropUrl: movie.backdropPath,
+                  title: movie.title,
+                ),
+              ),
             ),
           );
         },
@@ -859,9 +900,19 @@ class _HomeViewState extends State<_HomeView> {
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             final movie = state.movies[index];
+            final heroTag = 'home_grid_${movie.id}';
             return MovieCard(
               movie: movie,
-              onTap: () => context.push('/detail/${movie.id}'),
+              heroTag: heroTag,
+              onTap: () => context.push(
+                '/detail/${movie.id}',
+                extra: DetailHeroArgs(
+                  heroTag: heroTag,
+                  posterUrl: movie.posterPath,
+                  backdropUrl: movie.backdropPath,
+                  title: movie.title,
+                ),
+              ),
             );
           },
           childCount: state.movies.length,

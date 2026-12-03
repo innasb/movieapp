@@ -6,6 +6,7 @@ import '../../injection_container.dart';
 import '../cubits/tv_shows_cubit.dart';
 import '../cubits/tv_shows_state.dart';
 import '../widgets/tv_show_card.dart';
+import '../widgets/cinematic_backdrop.dart';
 import '../widgets/error_display.dart';
 import '../widgets/shimmer_loading.dart';
 import 'package:go_router/go_router.dart';
@@ -276,10 +277,20 @@ class _TvShowsViewState extends State<_TvShowsView> {
                             ),
                         delegate: SliverChildBuilderDelegate((context, index) {
                           final show = state.shows[index];
+                          final heroTag = 'tv_search_${show.id}';
                           return TvShowCard(
                             tvShow: show,
+                            heroTag: heroTag,
                             onTap: () {
-                              context.push('/tv_detail/${show.id}');
+                              context.push(
+                                '/tv_detail/${show.id}',
+                                extra: DetailHeroArgs(
+                                  heroTag: heroTag,
+                                  posterUrl: show.posterPath,
+                                  backdropUrl: show.backdropPath,
+                                  title: show.name,
+                                ),
+                              );
                             },
                           );
                         }, childCount: state.shows.length),
@@ -305,6 +316,7 @@ class _TvShowsViewState extends State<_TvShowsView> {
                         child: _buildHorizontalList(
                           context,
                           state.trendingTvShows,
+                          sectionKey: 'tv_trending',
                         ),
                       ),
                       SliverToBoxAdapter(
@@ -314,6 +326,7 @@ class _TvShowsViewState extends State<_TvShowsView> {
                         child: _buildHorizontalList(
                           context,
                           state.topRatedTvShows,
+                          sectionKey: 'tv_top_rated',
                         ),
                       ),
                     ] else ...[
@@ -360,10 +373,20 @@ class _TvShowsViewState extends State<_TvShowsView> {
                             delegate: SliverChildBuilderDelegate(
                               (context, index) {
                                 final show = state.shows[index];
+                                final heroTag = 'tv_grid_${show.id}';
                                 return TvShowCard(
                                   tvShow: show,
+                                  heroTag: heroTag,
                                   onTap: () {
-                                    context.push('/tv_detail/${show.id}');
+                                    context.push(
+                                      '/tv_detail/${show.id}',
+                                      extra: DetailHeroArgs(
+                                        heroTag: heroTag,
+                                        posterUrl: show.posterPath,
+                                        backdropUrl: show.backdropPath,
+                                        title: show.name,
+                                      ),
+                                    );
                                   },
                                 );
                               },
@@ -573,7 +596,11 @@ class _TvShowsViewState extends State<_TvShowsView> {
     );
   }
 
-  Widget _buildHorizontalList(BuildContext context, List shows) {
+  Widget _buildHorizontalList(
+    BuildContext context,
+    List shows, {
+    required String sectionKey,
+  }) {
     return SizedBox(
       height: 290,
       child: ListView.builder(
@@ -582,13 +609,23 @@ class _TvShowsViewState extends State<_TvShowsView> {
         itemCount: shows.length,
         itemBuilder: (context, index) {
           final show = shows[index];
+          final heroTag = '${sectionKey}_${show.id}';
           return Container(
             width: 140,
             margin: const EdgeInsets.only(right: 16),
             child: TvShowCard(
               tvShow: show,
+              heroTag: heroTag,
               onTap: () {
-                context.push('/tv_detail/${show.id}');
+                context.push(
+                  '/tv_detail/${show.id}',
+                  extra: DetailHeroArgs(
+                    heroTag: heroTag,
+                    posterUrl: show.posterPath,
+                    backdropUrl: show.backdropPath,
+                    title: show.name,
+                  ),
+                );
               },
             ),
           );
