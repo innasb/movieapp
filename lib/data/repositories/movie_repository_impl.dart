@@ -24,6 +24,16 @@ class MovieRepositoryImpl implements MovieRepository {
   }
 
   @override
+  Future<PaginatedMovies> getPopularMovies({int page = 1}) async {
+    return await remoteDataSource.getPopularMovies(page: page);
+  }
+
+  @override
+  Future<PaginatedMovies> getUpcomingMovies({int page = 1}) async {
+    return await remoteDataSource.getUpcomingMovies(page: page);
+  }
+
+  @override
   Future<List<Category>> getCategories() async {
     return await remoteDataSource.getCategories();
   }

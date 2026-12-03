@@ -11,6 +11,7 @@ import 'core/services/notification_service.dart';
 import 'injection_container.dart' as di;
 import 'presentation/cubits/settings_cubit.dart';
 import 'presentation/cubits/settings_state.dart';
+import 'presentation/cubits/wishlist_cubit.dart';
 import 'presentation/pages/home_page.dart';
 import 'presentation/pages/detail_page.dart';
 import 'presentation/pages/player_page.dart';
@@ -19,6 +20,7 @@ import 'presentation/pages/settings_page.dart';
 import 'presentation/pages/tv_shows_page.dart';
 import 'presentation/pages/tv_show_detail_page.dart';
 import 'presentation/pages/rooms_page.dart';
+import 'presentation/pages/wishlist_page.dart';
 import 'presentation/pages/watch_together_page.dart';
 import 'presentation/pages/watch_room_page.dart';
 import 'presentation/pages/splash_screen.dart';
@@ -89,8 +91,11 @@ void main() async {
       supportedLocales: const [Locale('en'), Locale('ar'), Locale('fr')],
       path: 'assets/translations',
       fallbackLocale: const Locale('en'),
-      child: BlocProvider(
-        create: (context) => di.sl<SettingsCubit>(),
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider(create: (context) => di.sl<SettingsCubit>()),
+          BlocProvider(create: (context) => di.sl<WishlistCubit>()),
+        ],
         child: const WatchyApp(),
       ),
     ),
@@ -137,6 +142,12 @@ final GoRouter _router = GoRouter(
             GoRoute(
               path: '/settings',
               builder: (context, state) => const SettingsPage(),
+              routes: [
+                GoRoute(
+                  path: 'wishlist',
+                  builder: (context, state) => const WishlistPage(),
+                ),
+              ],
             ),
           ],
         ),

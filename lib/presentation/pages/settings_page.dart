@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/auth_service.dart';
 import '../../core/utils/ringtone.dart';
 import '../../core/utils/sound_presets.dart';
 import '../cubits/settings_cubit.dart';
 import '../cubits/settings_state.dart';
+import '../cubits/wishlist_cubit.dart';
+import '../cubits/wishlist_state.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -114,6 +117,22 @@ class SettingsPage extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               _buildSectionHeader(context, 'account'.tr()),
+              BlocBuilder<WishlistCubit, WishlistState>(
+                builder: (context, wishlistState) {
+                  final count = wishlistState.items.length;
+                  return _buildSettingsTile(
+                    context,
+                    icon: Icons.bookmark_rounded,
+                    title: 'wishlist'.tr(),
+                    subtitle: count > 0 ? '$count' : null,
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      color: AppTheme.textSecondary(context),
+                    ),
+                    onTap: () => context.push('/settings/wishlist'),
+                  );
+                },
+              ),
               _buildSettingsTile(
                 context,
                 title: 'username'.tr(),

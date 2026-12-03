@@ -49,5 +49,15 @@
     "enter_username": "Enter your username",
     "save": "Save",
     "username_updated": "Username updated",
-    "username_empty_error": "Username cannot be empty"
+    "username_empty_error": "Username cannot be empty",
+    "wishlist": "Wishlist",
+    "wishlist_empty": "Your wishlist is empty",
+    "wishlist_empty_desc": "Save movies you want to watch later by tapping the bookmark button on any movie.",
+    "clear_wishlist": "Clear Wishlist",
+    "clear_wishlist_confirm": "Are you sure you want to remove all movies from your wishlist?",
+    "clear": "Clear",
+    "added_to_wishlist": "Added to wishlist",
+    "removed_from_wishlist": "Removed from wishlist",
+    "popular": "Popular",
+    "upcoming": "Upcoming"
 }

@@ -263,11 +263,27 @@ class _HomeViewState extends State<_HomeView> {
                       )
                     else if (state.selectedCategoryId == 0) ...[
                       SliverToBoxAdapter(
-                        child: _buildSectionHeader(context, 'TRENDING NOW'),
+                        child: _buildSectionHeader(context, 'trending_now'.tr().toUpperCase()),
                       ),
                       SliverToBoxAdapter(
                         child: _buildHorizontalMovieList(context, state.trendingMovies),
                       ),
+                      if (state.topRatedMovies.isNotEmpty) ...[
+                        SliverToBoxAdapter(
+                          child: _buildSectionHeader(context, 'top_rated'.tr().toUpperCase()),
+                        ),
+                        SliverToBoxAdapter(
+                          child: _buildHorizontalMovieList(context, state.topRatedMovies),
+                        ),
+                      ],
+                      if (state.recentMovies.isNotEmpty) ...[
+                        SliverToBoxAdapter(
+                          child: _buildSectionHeader(context, 'recent_movies'.tr().toUpperCase()),
+                        ),
+                        SliverToBoxAdapter(
+                          child: _buildHorizontalMovieList(context, state.recentMovies),
+                        ),
+                      ],
                     ] else ...[
                       SliverToBoxAdapter(
                         child: _buildSectionHeader(

@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'core/network/api_client.dart';
 import 'core/services/search_history_service.dart';
+import 'core/services/wishlist_service.dart';
 import 'core/services/notification_service.dart';
 import 'data/datasources/movie_remote_data_source.dart';
 import 'data/repositories/movie_repository_impl.dart';
@@ -15,6 +16,8 @@ import 'domain/usecases/get_movies_by_category.dart';
 import 'domain/usecases/get_recent_movies.dart';
 import 'domain/usecases/get_trending_movies.dart';
 import 'domain/usecases/get_top_rated_movies.dart';
+import 'domain/usecases/get_popular_movies.dart';
+import 'domain/usecases/get_upcoming_movies.dart';
 import 'domain/usecases/search_movies.dart';
 import 'presentation/cubits/home_cubit.dart';
 import 'presentation/cubits/movie_detail_cubit.dart';
@@ -23,6 +26,8 @@ import 'data/datasources/tv_remote_data_source.dart';
 import 'data/repositories/tv_repository_impl.dart';
 import 'domain/repositories/tv_repository.dart';
 import 'domain/usecases/get_season_episodes.dart';
+import 'domain/usecases/get_tv_categories.dart';
+import 'domain/usecases/get_tv_shows_by_category.dart';
 import 'domain/usecases/get_tv_show_detail.dart';
 import 'domain/usecases/get_trending_tv_shows.dart';
 import 'domain/usecases/get_top_rated_tv_shows.dart';
@@ -31,6 +36,7 @@ import 'presentation/cubits/tv_shows_cubit.dart';
 import 'presentation/cubits/tv_show_detail_cubit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'presentation/cubits/settings_cubit.dart';
+import 'presentation/cubits/wishlist_cubit.dart';
 
 // Watch Together imports
 import 'data/datasources/room_remote_data_source.dart';
@@ -54,11 +60,14 @@ Future<void> init() async {
 
   // Cubits
   sl.registerFactory(() => SettingsCubit(sl()));
+  sl.registerFactory(() => WishlistCubit(sl()));
   sl.registerFactory(
     () => HomeCubit(
       getRecentMovies: sl(),
       getTrendingMovies: sl(),
       getTopRatedMovies: sl(),
+      getPopularMovies: sl(),
+      getUpcomingMovies: sl(),
       getCategories: sl(),
       getMoviesByCategory: sl(),
       searchMovies: sl(),
@@ -72,6 +81,8 @@ Future<void> init() async {
     () => TvShowsCubit(
       getTrendingTvShows: sl(),
       getTopRatedTvShows: sl(),
+      getTvCategories: sl(),
+      getTvShowsByCategory: sl(),
       searchTvShows: sl(),
       talker: sl(),
     ),
@@ -99,6 +110,8 @@ Future<void> init() async {
   sl.registerLazySingleton(() => GetRecentMovies(sl()));
   sl.registerLazySingleton(() => GetTrendingMovies(sl()));
   sl.registerLazySingleton(() => GetTopRatedMovies(sl()));
+  sl.registerLazySingleton(() => GetPopularMovies(sl()));
+  sl.registerLazySingleton(() => GetUpcomingMovies(sl()));
   sl.registerLazySingleton(() => GetCategories(sl()));
   sl.registerLazySingleton(() => GetMoviesByCategory(sl()));
   sl.registerLazySingleton(() => GetMovieDetail(sl()));
@@ -106,6 +119,8 @@ Future<void> init() async {
   
   sl.registerLazySingleton(() => GetTrendingTvShows(sl()));
   sl.registerLazySingleton(() => GetTopRatedTvShows(sl()));
+  sl.registerLazySingleton(() => GetTvCategories(sl()));
+  sl.registerLazySingleton(() => GetTvShowsByCategory(sl()));
   sl.registerLazySingleton(() => GetTvShowDetail(sl()));
   sl.registerLazySingleton(() => GetSeasonEpisodes(sl()));
   sl.registerLazySingleton(() => SearchTvShows(sl()));
@@ -125,6 +140,7 @@ Future<void> init() async {
   // Core
   sl.registerLazySingleton(() => ApiClient(sl()));
   sl.registerLazySingleton(() => SearchHistoryService(sl()));
+  sl.registerLazySingleton(() => WishlistService(sl()));
   sl.registerLazySingleton(() => NotificationService());
 
   // Watch Together Data Sources

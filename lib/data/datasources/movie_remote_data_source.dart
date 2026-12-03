@@ -16,6 +16,8 @@ abstract class MovieRemoteDataSource {
   Future<PaginatedMovies> getRecentMovies({int page = 1});
   Future<PaginatedMovies> getTrendingMovies({int page = 1});
   Future<PaginatedMovies> getTopRatedMovies({int page = 1});
+  Future<PaginatedMovies> getPopularMovies({int page = 1});
+  Future<PaginatedMovies> getUpcomingMovies({int page = 1});
   Future<List<CategoryModel>> getCategories();
   Future<PaginatedMovies> getMoviesByCategory(int categoryId, {int page = 1});
   Future<MovieDetailModel> getMovieDetail(int id);
@@ -129,6 +131,56 @@ class MovieRemoteDataSourceImpl implements MovieRemoteDataSource {
       );
     } catch (e, st) {
       talker.handle(e, st, 'Error fetching top rated movies');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<PaginatedMovies> getPopularMovies({int page = 1}) async {
+    try {
+      final response = await apiClient.get(
+        '/movie/popular',
+        queryParameters: {'page': page},
+      );
+      final List results = response.data['results'];
+      final int totalPages = response.data['total_pages'] ?? 1;
+      talker.debug(
+        'Fetched ${results.length} popular movies (page $page/$totalPages)',
+      );
+      final movies = await _enrichWithRuntimes(
+        results.map((e) => MovieModel.fromJson(e)).toList(),
+      );
+      return PaginatedMovies(
+        movies: movies,
+        totalPages: totalPages,
+      );
+    } catch (e, st) {
+      talker.handle(e, st, 'Error fetching popular movies');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<PaginatedMovies> getUpcomingMovies({int page = 1}) async {
+    try {
+      final response = await apiClient.get(
+        '/movie/upcoming',
+        queryParameters: {'page': page},
+      );
+      final List results = response.data['results'];
+      final int totalPages = response.data['total_pages'] ?? 1;
+      talker.debug(
+        'Fetched ${results.length} upcoming movies (page $page/$totalPages)',
+      );
+      final movies = await _enrichWithRuntimes(
+        results.map((e) => MovieModel.fromJson(e)).toList(),
+      );
+      return PaginatedMovies(
+        movies: movies,
+        totalPages: totalPages,
+      );
+    } catch (e, st) {
+      talker.handle(e, st, 'Error fetching upcoming movies');
       rethrow;
     }
   }

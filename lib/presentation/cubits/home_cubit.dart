@@ -4,6 +4,8 @@ import 'package:talker_flutter/talker_flutter.dart';
 import '../../domain/usecases/get_recent_movies.dart';
 import '../../domain/usecases/get_trending_movies.dart';
 import '../../domain/usecases/get_top_rated_movies.dart';
+import '../../domain/usecases/get_popular_movies.dart';
+import '../../domain/usecases/get_upcoming_movies.dart';
 import '../../domain/usecases/get_categories.dart';
 import '../../domain/usecases/get_movies_by_category.dart';
 import '../../domain/usecases/search_movies.dart';
@@ -16,6 +18,8 @@ class HomeCubit extends Cubit<HomeState> {
   final GetRecentMovies getRecentMovies;
   final GetTrendingMovies getTrendingMovies;
   final GetTopRatedMovies getTopRatedMovies;
+  final GetPopularMovies getPopularMovies;
+  final GetUpcomingMovies getUpcomingMovies;
   final GetCategories getCategories;
   final GetMoviesByCategory getMoviesByCategory;
   final SearchMovies searchMovies;
@@ -29,6 +33,8 @@ class HomeCubit extends Cubit<HomeState> {
     required this.getRecentMovies,
     required this.getTrendingMovies,
     required this.getTopRatedMovies,
+    required this.getPopularMovies,
+    required this.getUpcomingMovies,
     required this.getCategories,
     required this.getMoviesByCategory,
     required this.searchMovies,
@@ -45,10 +51,17 @@ class HomeCubit extends Cubit<HomeState> {
     emit(HomeLoading());
     _categoryCache.clear();
     try {
-      final recentResult = await getRecentMovies.execute();
-      final trendingResult = await getTrendingMovies.execute();
-      final topRatedResult = await getTopRatedMovies.execute();
-      final categories = await getCategories.execute();
+      final results = await Future.wait([
+        getRecentMovies.execute(),
+        getTrendingMovies.execute(),
+        getTopRatedMovies.execute(),
+        getCategories.execute(),
+      ]);
+
+      final recentResult = results[0] as dynamic;
+      final trendingResult = results[1] as dynamic;
+      final topRatedResult = results[2] as dynamic;
+      final categories = results[3] as List<Category>;
 
       // Add 'All' category at index 0
       final allCategory = [
@@ -158,6 +171,8 @@ class HomeCubit extends Cubit<HomeState> {
           recentMovies: currentState.recentMovies,
           trendingMovies: currentState.trendingMovies,
           topRatedMovies: currentState.topRatedMovies,
+          popularMovies: currentState.popularMovies,
+          upcomingMovies: currentState.upcomingMovies,
           movies: result.movies,
           categories: currentState.categories,
           selectedCategoryId: currentState.selectedCategoryId,

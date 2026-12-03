@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import '../../domain/entities/tv_show.dart';
+import '../../domain/entities/category.dart';
 
 abstract class TvShowsState extends Equatable {
   const TvShowsState();
@@ -15,10 +16,13 @@ class TvShowsLoading extends TvShowsState {}
 class TvShowsLoaded extends TvShowsState {
   final List<TvShow> trendingTvShows;
   final List<TvShow> topRatedTvShows;
-  final List<TvShow> shows; // Search results or main list
+  final List<TvShow> shows; // Category or Search results
+  final List<Category> categories;
+  final int selectedCategoryId; // 0 means all TV shows
   final int currentPage;
   final int totalPages;
   final bool isLoadingMore;
+  final bool isCategoryLoading;
   final String searchQuery;
   final bool isSearchMode;
 
@@ -26,9 +30,12 @@ class TvShowsLoaded extends TvShowsState {
     required this.trendingTvShows,
     required this.topRatedTvShows,
     required this.shows,
+    this.categories = const [],
+    this.selectedCategoryId = 0,
     this.currentPage = 1,
     this.totalPages = 1,
     this.isLoadingMore = false,
+    this.isCategoryLoading = false,
     this.searchQuery = '',
     this.isSearchMode = false,
   });
@@ -39,9 +46,12 @@ class TvShowsLoaded extends TvShowsState {
     List<TvShow>? trendingTvShows,
     List<TvShow>? topRatedTvShows,
     List<TvShow>? shows,
+    List<Category>? categories,
+    int? selectedCategoryId,
     int? currentPage,
     int? totalPages,
     bool? isLoadingMore,
+    bool? isCategoryLoading,
     String? searchQuery,
     bool? isSearchMode,
   }) {
@@ -49,9 +59,12 @@ class TvShowsLoaded extends TvShowsState {
       trendingTvShows: trendingTvShows ?? this.trendingTvShows,
       topRatedTvShows: topRatedTvShows ?? this.topRatedTvShows,
       shows: shows ?? this.shows,
+      categories: categories ?? this.categories,
+      selectedCategoryId: selectedCategoryId ?? this.selectedCategoryId,
       currentPage: currentPage ?? this.currentPage,
       totalPages: totalPages ?? this.totalPages,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      isCategoryLoading: isCategoryLoading ?? this.isCategoryLoading,
       searchQuery: searchQuery ?? this.searchQuery,
       isSearchMode: isSearchMode ?? this.isSearchMode,
     );
@@ -62,9 +75,12 @@ class TvShowsLoaded extends TvShowsState {
     trendingTvShows,
     topRatedTvShows,
     shows,
+    categories,
+    selectedCategoryId,
     currentPage,
     totalPages,
     isLoadingMore,
+    isCategoryLoading,
     searchQuery,
     isSearchMode,
   ];

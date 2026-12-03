@@ -73,79 +73,87 @@ class HomeShimmerLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (showChips) ...[
-            SizedBox(
-              height: 36,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: 5,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, index) => ShimmerBox(
-                  width: index == 0 ? 96 : 76,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final height = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : MediaQuery.sizeOf(context).height;
+
+        final chipCount = (width / 88).ceil().clamp(5, 20);
+        final cardCount = (width / 152).ceil().clamp(4, 16);
+        final sectionCount = ((height - (showChips ? 80 : 16)) / 290)
+            .ceil()
+            .clamp(2, 5);
+
+        return SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (showChips) ...[
+                SizedBox(
                   height: 36,
-                  borderRadius: 18,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: chipCount,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, index) => ShimmerBox(
+                      width: index == 0 ? 96 : 76,
+                      height: 36,
+                      borderRadius: 18,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 24),
-          ],
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: ShimmerBox(width: 140, height: 22, borderRadius: 6),
+                const SizedBox(height: 24),
+              ],
+              for (var s = 0; s < sectionCount; s++) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ShimmerBox(
+                    width: s.isEven ? 140 : 120,
+                    height: 22,
+                    borderRadius: 6,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 240,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: cardCount,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (_, index) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const ShimmerBox(
+                          width: 140,
+                          height: 196,
+                          borderRadius: 16,
+                        ),
+                        const SizedBox(height: 8),
+                        ShimmerBox(
+                          width: index.isEven ? 110 : 95,
+                          height: 14,
+                          borderRadius: 4,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (s < sectionCount - 1) const SizedBox(height: 24),
+              ],
+            ],
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 240,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: 4,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, _) => const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ShimmerBox(width: 140, height: 196, borderRadius: 16),
-                  SizedBox(height: 8),
-                  ShimmerBox(width: 110, height: 14, borderRadius: 4),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: ShimmerBox(width: 120, height: 22, borderRadius: 6),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 240,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: 4,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, _) => const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ShimmerBox(width: 140, height: 196, borderRadius: 16),
-                  SizedBox(height: 8),
-                  ShimmerBox(width: 100, height: 14, borderRadius: 4),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

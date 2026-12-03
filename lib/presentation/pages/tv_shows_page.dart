@@ -169,7 +169,7 @@ class _TvShowsViewState extends State<_TvShowsView> {
       body: BlocBuilder<TvShowsCubit, TvShowsState>(
         builder: (context, state) {
           if (state is TvShowsLoading) {
-            return const HomeShimmerLoading(showChips: false);
+            return const HomeShimmerLoading(showChips: true);
           } else if (state is TvShowsLoaded) {
             return RefreshIndicator(
               color: const Color(0xFFD4A843),
@@ -286,25 +286,92 @@ class _TvShowsViewState extends State<_TvShowsView> {
                       ),
                     ),
                   ] else ...[
-                    // Default Layout (Trending, Top Rated)
-                    SliverToBoxAdapter(
-                      child: _buildSectionTitle(context, 'trending_now'.tr()),
-                    ),
-                    SliverToBoxAdapter(
-                      child: _buildHorizontalList(
-                        context,
-                        state.trendingTvShows,
+                    // Category Chips
+                    if (state.categories.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: _buildCategoryChips(context, state),
                       ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: _buildSectionTitle(context, 'top_rated'.tr()),
-                    ),
-                    SliverToBoxAdapter(
-                      child: _buildHorizontalList(
-                        context,
-                        state.topRatedTvShows,
+
+                    if (state.isCategoryLoading)
+                      SliverToBoxAdapter(
+                        child: _buildCategoryShimmer(context),
+                      )
+                    else if (state.selectedCategoryId == 0) ...[
+                      // Default Layout (Trending, Top Rated)
+                      SliverToBoxAdapter(
+                        child: _buildSectionTitle(context, 'trending_now'.tr()),
                       ),
-                    ),
+                      SliverToBoxAdapter(
+                        child: _buildHorizontalList(
+                          context,
+                          state.trendingTvShows,
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: _buildSectionTitle(context, 'top_rated'.tr()),
+                      ),
+                      SliverToBoxAdapter(
+                        child: _buildHorizontalList(
+                          context,
+                          state.topRatedTvShows,
+                        ),
+                      ),
+                    ] else ...[
+                      SliverToBoxAdapter(
+                        child: _buildSectionTitle(
+                          context,
+                          state.categories
+                              .firstWhere(
+                                (c) => c.id == state.selectedCategoryId,
+                                orElse: () => state.categories.first,
+                              )
+                              .name,
+                        ),
+                      ),
+                      if (state.shows.isEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 48),
+                            child: Center(
+                              child: Text(
+                                'no_tv_shows_found'.tr(),
+                                style: const TextStyle(
+                                  color: AppTheme.steel,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 16,
+                          ),
+                          sliver: SliverGrid(
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  childAspectRatio: 0.55,
+                                  crossAxisSpacing: 16,
+                                  mainAxisSpacing: 16,
+                                ),
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                final show = state.shows[index];
+                                return TvShowCard(
+                                  tvShow: show,
+                                  onTap: () {
+                                    context.push('/tv_detail/${show.id}');
+                                  },
+                                );
+                              },
+                              childCount: state.shows.length,
+                            ),
+                          ),
+                        ),
+                    ],
                   ],
 
                   // Loading more indicator
@@ -334,6 +401,129 @@ class _TvShowsViewState extends State<_TvShowsView> {
           }
           return const SizedBox();
         },
+      ),
+    );
+  }
+
+  Widget _buildCategoryChips(BuildContext context, TvShowsLoaded state) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16.0),
+      child: SizedBox(
+        height: 48,
+        child: ListView.builder(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: state.categories.length,
+          itemBuilder: (context, index) {
+            final category = state.categories[index];
+            final isSelected = state.selectedCategoryId == category.id;
+            return Padding(
+              padding: const EdgeInsets.only(right: 8.0),
+              child: Center(
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color: AppTheme.accent(context)
+                                  .withValues(alpha: 0.25),
+                              blurRadius: 10,
+                              offset: const Offset(0, 2),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () {
+                        if (!isSelected) {
+                          context
+                              .read<TvShowsCubit>()
+                              .loadTvShowsByCategory(category.id);
+                        }
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppTheme.accent(context)
+                              : AppTheme.surface(context),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppTheme.accent(context)
+                                : AppTheme.border(context),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isSelected) ...[
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: AppTheme.onAccent(context),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            Text(
+                              category.name.toUpperCase(),
+                              style: AppTheme.font(
+                                color: isSelected
+                                    ? AppTheme.onAccent(context)
+                                    : AppTheme.textSecondary(context),
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                fontSize: 12,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryShimmer(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const ShimmerBox(width: 140, height: 20, borderRadius: 6),
+          const SizedBox(height: 16),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              childAspectRatio: 0.55,
+              crossAxisSpacing: 16,
+              mainAxisSpacing: 16,
+            ),
+            itemCount: 6,
+            itemBuilder: (_, _) => const ShimmerBox(borderRadius: 12),
+          ),
+        ],
       ),
     );
   }

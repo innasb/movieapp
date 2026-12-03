@@ -17,6 +17,8 @@ class HomeLoaded extends HomeState {
   final List<Movie> recentMovies;
   final List<Movie> trendingMovies;
   final List<Movie> topRatedMovies;
+  final List<Movie> popularMovies;
+  final List<Movie> upcomingMovies;
   final List<Movie> movies; // Categories or Search results
   final List<Category> categories;
   final int selectedCategoryId; // 0 means all recent
@@ -31,6 +33,8 @@ class HomeLoaded extends HomeState {
     required this.recentMovies,
     required this.trendingMovies,
     required this.topRatedMovies,
+    this.popularMovies = const [],
+    this.upcomingMovies = const [],
     required this.movies,
     required this.categories,
     required this.selectedCategoryId,
@@ -48,6 +52,8 @@ class HomeLoaded extends HomeState {
     List<Movie>? recentMovies,
     List<Movie>? trendingMovies,
     List<Movie>? topRatedMovies,
+    List<Movie>? popularMovies,
+    List<Movie>? upcomingMovies,
     List<Movie>? movies,
     List<Category>? categories,
     int? selectedCategoryId,
@@ -62,6 +68,8 @@ class HomeLoaded extends HomeState {
       recentMovies: recentMovies ?? this.recentMovies,
       trendingMovies: trendingMovies ?? this.trendingMovies,
       topRatedMovies: topRatedMovies ?? this.topRatedMovies,
+      popularMovies: popularMovies ?? this.popularMovies,
+      upcomingMovies: upcomingMovies ?? this.upcomingMovies,
       movies: movies ?? this.movies,
       categories: categories ?? this.categories,
       selectedCategoryId: selectedCategoryId ?? this.selectedCategoryId,
@@ -79,6 +87,8 @@ class HomeLoaded extends HomeState {
     recentMovies,
     trendingMovies,
     topRatedMovies,
+    popularMovies,
+    upcomingMovies,
     movies,
     categories,
     selectedCategoryId,

@@ -1,6 +1,7 @@
 import '../../domain/entities/tv_show.dart';
 import '../../domain/entities/tv_show_detail.dart';
 import '../../domain/entities/episode.dart';
+import '../../domain/entities/category.dart';
 import '../../domain/repositories/tv_repository.dart';
 import '../datasources/tv_remote_data_source.dart';
 
@@ -19,6 +20,23 @@ class TvRepositoryImpl implements TvRepository {
   Future<List<TvShow>> getTopRatedTvShows({int page = 1}) async {
     final result = await remoteDataSource.getTopRatedTvShows(page: page);
     return result.shows;
+  }
+
+  @override
+  Future<List<Category>> getTvCategories() async {
+    return await remoteDataSource.getTvCategories();
+  }
+
+  @override
+  Future<({List<TvShow> shows, int totalPages})> getTvShowsByCategory(
+    int categoryId, {
+    int page = 1,
+  }) async {
+    final result = await remoteDataSource.getTvShowsByCategory(
+      categoryId,
+      page: page,
+    );
+    return (shows: result.shows, totalPages: result.totalPages);
   }
 
   @override

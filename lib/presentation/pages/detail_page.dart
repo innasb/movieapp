@@ -5,9 +5,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../../core/theme/app_theme.dart';
+import '../../domain/entities/movie.dart';
+import '../../domain/entities/wishlist_item.dart';
 import '../../injection_container.dart';
 import '../cubits/movie_detail_cubit.dart';
 import '../cubits/movie_detail_state.dart';
+import '../cubits/wishlist_cubit.dart';
+import '../cubits/wishlist_state.dart';
 import '../widgets/error_display.dart';
 
 class DetailPage extends StatelessWidget {
@@ -133,6 +137,87 @@ class DetailPage extends StatelessWidget {
                                     ),
                                   ),
                                 ),
+                              ),
+                              const SizedBox(width: 12),
+                              BlocBuilder<WishlistCubit, WishlistState>(
+                                builder: (context, wishlistState) {
+                                  final isSaved = wishlistState.isWishlisted(
+                                    movie.id,
+                                    type: WishlistMediaType.movie,
+                                  );
+                                  return SizedBox(
+                                    width: 54,
+                                    height: 54,
+                                    child: Material(
+                                      color: isSaved
+                                          ? AppTheme.accent(context)
+                                              .withValues(alpha: 0.18)
+                                          : AppTheme.surfaceHigh(context),
+                                      shape: CircleBorder(
+                                        side: isSaved
+                                            ? BorderSide(
+                                                color:
+                                                    AppTheme.accent(context),
+                                              )
+                                            : AppTheme.isDark(context)
+                                                ? BorderSide.none
+                                                : const BorderSide(
+                                                    color: AppTheme
+                                                        .lightOutlineVariant,
+                                                  ),
+                                      ),
+                                      child: InkWell(
+                                        customBorder: const CircleBorder(),
+                                        onTap: () {
+                                          final movieItem = Movie(
+                                            id: movie.id,
+                                            title: movie.title,
+                                            posterPath: movie.posterPath,
+                                            backdropPath: movie.backdropPath,
+                                            voteAverage: movie.voteAverage,
+                                            releaseDate: movie.releaseDate,
+                                            overview: movie.overview,
+                                            runtime: movie.runtime,
+                                          );
+                                          context
+                                              .read<WishlistCubit>()
+                                              .toggleWishlist(
+                                                WishlistItem.fromMovie(
+                                                  movieItem,
+                                                ),
+                                              );
+                                          ScaffoldMessenger.of(context)
+                                            ..hideCurrentSnackBar()
+                                            ..showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  isSaved
+                                                      ? 'removed_from_wishlist'
+                                                          .tr()
+                                                      : 'added_to_wishlist'
+                                                          .tr(),
+                                                ),
+                                                duration: const Duration(
+                                                  seconds: 2,
+                                                ),
+                                              ),
+                                            );
+                                        },
+                                        child: Center(
+                                          child: Icon(
+                                            isSaved
+                                                ? Icons.bookmark_rounded
+                                                : Icons.bookmark_border_rounded,
+                                            color: AppTheme.isDark(context)
+                                                ? AppTheme.goldLight
+                                                : AppTheme.lightPrimary,
+                                            size: 24,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                               const SizedBox(width: 12),
                               SizedBox(
