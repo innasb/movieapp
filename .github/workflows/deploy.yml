@@ -22,7 +22,14 @@ jobs:
           channel: 'stable'
 
       - name: Create .env file 📄
-        run: echo "TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}" > .env
+        run: |
+          cat <<EOF > .env
+          TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
+          GIPHY_API_KEY=${{ secrets.GIPHY_API_KEY }}
+          TURN_URL=${{ secrets.TURN_URL }}
+          TURN_USERNAME=${{ secrets.TURN_USERNAME }}
+          TURN_CREDENTIAL=${{ secrets.TURN_CREDENTIAL }}
+          EOF
 
       - name: Install dependencies 📦
         run: flutter pub get
@@ -38,4 +45,3 @@ jobs:
         with:
           folder: build/web
           branch: gh-pages
-          dotfiles: true
